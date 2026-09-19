@@ -6,7 +6,18 @@ conditioning belongs to JSPT; this package refuses a singular T by
 failing a solve.
 """
 
-SYMMETRY_ATOL = 1e-12
+# Relative, not absolute. P carries the units of whatever V is measured in, so
+# a fixed skew threshold means different things at different scales. At
+# max|P| ~ 1e5 it is 1e-17 relative and refuses a P that is symmetric to a
+# quarter of an ULP -- a lightly damped w = 1e3 servo solves to max|P| = 2.5e5,
+# and handing that P across a basis change produced a skew of 0.26 ULP that
+# every front door refused. At max|P| ~ 1e-12 the same constant is 1 relative,
+# so a matrix 30% asymmetric was accepted and silently symmetrised.
+# charts.py had already diagnosed this ("grows with the UNIT SCALE of T and not
+# with its conditioning") and patched its own call site; this fixes the units.
+# The value is unchanged at max|P| = 1, so unit-scale behaviour is bit-for-bit
+# what it was, and it now transports to every other scale.
+SYMMETRY_RELATIVE = 1e-12
 MIN_DECREASE_MARGIN = 0.0
 MAX_KRONECKER_DIM = 24
 

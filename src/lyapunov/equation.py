@@ -288,7 +288,7 @@ def solve_lyapunov(
     # six digits. Between the two, this is never tighter than the old gate,
     # so no solve accepted before is refused now, and never looser than a
     # meaningful forward error.
-    q_scale = max(1.0, float(np.max(np.abs(Q_mat))))
+    q_scale = float(np.max(np.abs(Q_mat)))
     backward = (
         RESIDUAL_BACKWARD_FACTOR
         * float(np.finfo(float).eps)

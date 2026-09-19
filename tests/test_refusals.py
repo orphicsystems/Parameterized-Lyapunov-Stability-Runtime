@@ -395,7 +395,6 @@ def test_a_semidefinite_form_is_numerically_inconclusive_at_every_sample():
     assert sample_result.sample.max_decrease == pytest.approx(0.0)
     assert sample_result.sample.decrease < 0.0
     assert sample_result.code == NUMERICAL_INCONCLUSIVE
-    assert sample_result.status == "inconclusive"
     assert not sample_result.inequality_certified
     kernel = verdict(plant, cert, [0.0, 1.0])
     assert kernel.code == NUMERICAL_INCONCLUSIVE
@@ -415,12 +414,10 @@ def test_the_third_outcome_survives_when_the_indefiniteness_is_resolvable():
     cert = quadratic(np.eye(2), name="P=I")
     third = verdict(plant, cert, [1.0, 0.0])
     assert third.code == DECREASE_NOT_DEFINITE
-    assert third.status == "inconclusive"
     assert not third.inequality_certified
     assert third.sample.decrease < 0.0
     growing = verdict(plant, cert, [0.0, 1.0])
     assert growing.code == NOT_CERTIFIED
-    assert growing.status == "violated"
 
 
 def test_the_certificate_value_methods_return_the_quadratic_form():

@@ -23,7 +23,6 @@ from .statuses import (
     NUMERICAL_OVERFLOW,
     OUTSIDE_LEVEL_SET,
     OUTSIDE_PARAMETER_BOX,
-    STATUS_BUCKET,
     require_status,
 )
 
@@ -53,6 +52,30 @@ class CertificateSample:
     """
     min_P: float
     max_decrease: float
+    state_scale: float
+    """The power of two the state was divided by before evaluation.
+
+    Quadratic classification is homogeneous: ``V(cx) = c^2 V(x)`` and
+    ``(cx)^T M (cx) = c^2 x^T M x``, so for ``c > 0`` the SIGNS are
+    invariant. Evaluating at ``x / s`` with ``s`` a power of two -- so the
+    division is exact -- keeps the conclusion reachable for a state whose
+    unscaled ``V`` overflows float64.
+    """
+    scaled_value: float
+    """``V`` at the scaled state. Always finite; the classification reads this."""
+    scaled_decrease: float
+    """``x^T M x`` at the scaled state. Always finite."""
+    value_out_of_range: bool
+    """True when the REPORTED ``value`` or ``decrease`` is not representable.
+
+    Either direction: overflowed to infinity, or underflowed to zero while
+    the scaled value says it is not zero.
+
+    A different thing from NUMERICAL_OVERFLOW. The conclusion still stands --
+    it was reached on the scaled state -- and only the number a caller would
+    print does not fit. Distinguishing the two is the point: "too big to
+    write down" is not "too small to tell apart".
+    """
     resolution: float
     """Worst-case float64 noise on ``max_decrease``, from the same A and P.
 
@@ -68,9 +91,10 @@ class Verdict:
     """One sample, classified, in a vocabulary a monitor can key on.
 
     ``code`` is the contract: a ``runtime-status-v1`` code, listed in
-    ``statuses.py`` and documented in docs/RUNTIME-STATUS-v1.md. ``status``
-    is the coarse bucket the earlier call sites read and is derived from
-    the code, so the two can never drift apart.
+    ``statuses.py`` and documented in docs/RUNTIME-STATUS-v1.md. There is no
+    coarse ``status`` alias beside it -- the one that existed mapped
+    MARGIN_LOW to "certified", so a single verdict could report
+    ``operationally_acceptable=False`` and ``status="certified"`` at once.
 
     There is deliberately no single ``certified`` boolean. There were three
     different questions hiding inside one, and the draft that answered them
@@ -104,11 +128,6 @@ class Verdict:
         require_status(self.code)
         if self.code not in SAMPLELESS_STATUSES and self.sample is None:
             raise ValueError(f"{self.code} must carry the sample it classified")
-
-    @property
-    def status(self) -> str:
-        """The coarse bucket. Lossy on purpose; a monitor reads ``code``."""
-        return STATUS_BUCKET[self.code]
 
     @property
     def inequality_certified(self) -> bool:
@@ -200,6 +219,25 @@ def _certificate_matrix(certificate: Certificate, theta: ArrayLike | None) -> Ar
     return certificate.matrix(theta)
 
 
+def _state_scale(state: Array) -> float:
+    """The power of two to divide the state by before evaluating.
+
+    A power of two so that ``state / scale`` is exact: no bit of the state is
+    lost to the rescaling, and the scaled evaluation is therefore a faithful
+    evaluation of the same sample rather than of a nearby one. ``1.0`` for the
+    zero state, where there is nothing to scale.
+    """
+    peak = float(np.max(np.abs(state)))
+    if peak == 0.0 or not np.isfinite(peak):
+        return 1.0
+    # frexp returns e with peak = m * 2**e and 0.5 <= m < 1, so 2**e >= peak
+    # and 2**e OVERFLOWS when peak is near DBL_MAX -- an inf scale divided the
+    # state to exactly zero and quietly classified the origin instead. Take
+    # 2**(e-1) <= peak, which is always representable, and leave the scaled
+    # state in [1, 2).
+    return float(np.ldexp(1.0, int(np.frexp(peak)[1]) - 1))
+
+
 def _parameter_rate(certificate: Certificate, theta_dot: ArrayLike | None) -> Array | None:
     if isinstance(certificate, QuadraticCertificate):
         # Common quadratic: Pdot is zero because P does not depend on theta,
@@ -247,20 +285,35 @@ def evaluate(
     elif theta_dot is not None and np.asarray(theta_dot).size:
         raise ValueError("discrete plants do not take theta_dot")
     form = decrease_matrix(A, P, time=plant.time, P_rate=P_rate)
-    # x is finite and so is the form, but x^T P x can still overflow: at
-    # ||x|| ~ 1e160 both V and the scalar decrease reach infinity, and an
-    # earlier draft read those as a certificate. Worse, the scalar failure
-    # test compares against ``resolution * (x @ x)``, which is also
-    # infinite there, so a genuinely violating direction escaped it.
+    # Evaluate at a scaled state. Quadratic classification is homogeneous, so
+    # dividing x by a positive s leaves every SIGN alone, and taking s to be a
+    # power of two makes the division exact. At ||x|| ~ 1e160 the unscaled V
+    # and x^T M x both reach infinity; an earlier draft read one as a
+    # certificate and the other as merely "not definite", because the scalar
+    # failure test compares against ``resolution * (x @ x)`` and that is
+    # infinite too. Refusing those was safe but unnecessary: the conclusion is
+    # perfectly resolvable, it is only the number that will not fit.
+    scale = _state_scale(state)
+    unit = state / scale
+    scaled = require_finite_result(
+        np.array([unit @ P @ unit, unit @ form @ unit, unit @ unit]),
+        "V and the scalar decrease at the scaled state",
+    )
+    scaled_value = float(scaled[0])
+    scaled_decrease = float(scaled[1])
+    # The reported, unscaled numbers. These MAY leave float64, and that is
+    # recorded rather than refused: the conclusion was not read from them.
     with np.errstate(over="ignore", invalid="ignore"):
-        # Overflow is the outcome being tested for, not a surprise, and a
-        # monitor loop should not have to filter warnings to use this.
-        scalars = np.array(
-            [state @ P @ state, state @ form @ state, state @ state]
-        )
-    scalars = require_finite_result(scalars, "V and the scalar decrease")
-    value = float(scalars[0])
-    decrease = float(scalars[1])
+        squared = scale * scale
+        value = float(squared * scaled_value)
+        decrease = float(squared * scaled_decrease)
+    # Not representable, in either direction: overflowed to infinity, or
+    # underflowed to zero while the scaled value says it is not zero.
+    value_out_of_range = bool(
+        not (np.isfinite(value) and np.isfinite(decrease))
+        or (value == 0.0 and scaled_value != 0.0)
+        or (decrease == 0.0 and scaled_decrease != 0.0)
+    )
     theta_vec = None if theta is None else as_vector(theta, "theta")
     rate_vec = None if theta_dot is None else as_vector(theta_dot, "theta_dot")
     return CertificateSample(
@@ -274,8 +327,33 @@ def evaluate(
         P_rate=P_rate,
         min_P=float(np.min(hermitian_eigvals(P))),
         max_decrease=float(np.max(hermitian_eigvals(form))),
+        state_scale=scale,
+        scaled_value=scaled_value,
+        scaled_decrease=scaled_decrease,
+        value_out_of_range=value_out_of_range,
         resolution=decrease_resolution(A, P, time=plant.time, P_rate=P_rate, form=form),
     )
+
+
+def _exceeds_level(sample: CertificateSample, level: float) -> bool:
+    """Is ``V(x) > level``, decided through the scaling rather than around it?
+
+    ``V = s**2 * scaled_value``, so the question is ``scaled_value >
+    level / s**2``. Both degenerate cases are handled rather than left to
+    produce a NaN comparison that silently answers "no": ``s**2`` infinite
+    makes the threshold zero, and ``s**2`` underflowed to zero means ``V`` is
+    smaller than any positive level.
+    """
+    if level < 0.0:
+        return True  # V >= 0 for a positive definite P
+    if level == 0.0:
+        return sample.scaled_value > 0.0
+    squared = sample.state_scale * sample.state_scale
+    if not np.isfinite(squared):
+        return sample.scaled_value > 0.0
+    if squared == 0.0:
+        return False
+    return sample.scaled_value > level / squared
 
 
 def _require_declared_level(value: float) -> float:
@@ -391,14 +469,14 @@ def verdict(
             details=f"P is not positive definite; min eig={sample.min_P:.3e}",
             **common,
         )
-    if sample.value < 0.0:
+    if sample.scaled_value < 0.0:
         return Verdict(
             code=CERTIFICATE_NOT_POSITIVE,
             sample=sample,
             details=f"V={sample.value:.3e} is negative",
             **common,
         )
-    if level is not None and sample.value > level:
+    if level is not None and _exceeds_level(sample, level):
         return Verdict(
             code=OUTSIDE_LEVEL_SET,
             sample=sample,
@@ -411,9 +489,10 @@ def verdict(
     # by the Rayleigh denominator: for symmetric E, |x^T E x| <= ||E||_2
     # ||x||^2, and ``resolution`` already bounds ||E||_2. So the scalar floor
     # costs nothing extra and needs no second constant.
-    state = as_vector(x, "x")
-    scalar_floor = resolution * float(state @ state)
-    if sample.decrease > scalar_floor:
+    # Both sides at the scaled state, so this stays finite for any x.
+    unit = as_vector(x, "x") / sample.state_scale
+    scalar_floor = resolution * float(unit @ unit)
+    if sample.scaled_decrease > scalar_floor:
         # The strongest negative result there is: at this very sample the
         # certificate resolvably fails to decrease. Checked first, because a
         # live monitor cares about this x before it cares about the form.
@@ -421,7 +500,7 @@ def verdict(
             code=NOT_CERTIFIED,
             sample=sample,
             details=(
-                f"x^T M x={sample.decrease:.3e} is positive beyond its "
+                f"x^T M x={sample.scaled_decrease:.3e} (scaled) is positive beyond its "
                 f"resolution {scalar_floor:.3e}; V does not decrease here"
             ),
             **common,

@@ -23,6 +23,10 @@ If a function only needs a chart condition cap, it stays in JSPT.
 `solve_lyapunov`, `decrease_matrix`, `evaluate`, `verdict`,
 `push_certificate`, `plant_from_jacobian`
 
+`Verdict` exposes `code`, `inequality_certified`, `meets_required_margin`,
+`operationally_acceptable`, `margin`, `margin_ratio`. It does **not** expose
+a coarse `status`.
+
 The claim vocabulary is frozen the same way: the codes in
 `lyapunov.claims` under `claim-codes-v1`. Adding a code is a new version.
 Changing what a code means is not allowed at all. The runtime status
@@ -33,7 +37,7 @@ Add freely behind them. Do not rename to sound like JSPT or FSRT.
 
 ## Constitution
 
-- `SYMMETRY_ATOL = 1e-12`
+- `SYMMETRY_RELATIVE = 1e-12`, relative to `max|P|`
 - `MIN_DECREASE_MARGIN = 0.0`
 - `MAX_KRONECKER_DIM = 24` for the dense solve only
 - `RESIDUAL_FLOOR_RELATIVE = 1e-8`
@@ -84,6 +88,8 @@ in multiples of the resolution and the consumer interprets it.
 | a decrease under the float64 floor is refused | `equation.py`, `runtime.py`, `checks.py` | monitor hosts |
 | statuses are `runtime-status-v1`, host statuses are not ours | `statuses.py` | monitor hosts |
 | the declared parameter box is exact, closed, unwidened | `plants.py` | monitor hosts |
+| no absolute tolerance on a quantity with units | `linalg.py`, `checks.py`, `equation.py` | monitor hosts |
+| a large state is scaled, not refused | `runtime.py` | monitor hosts |
 | arithmetic that leaves float64 is a refusal, not an exception | `linalg.py`, `equation.py`, `runtime.py` | monitor hosts |
 | `V'(Tx)=V(x)` | `charts.py` | tests |
 | spectrum is diagnostic | `checks.py` | quickstart |

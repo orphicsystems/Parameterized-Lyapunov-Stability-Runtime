@@ -205,10 +205,10 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         "22",
-        "a refusal must mean the maths failed, not that the units are small",
+        "a pushed certificate is still required positive definite",
         "src/lyapunov/charts.py",
-        "    primed = 0.5 * (primed + primed.T)\n",
-        "",
+        '    primed = require_spd(primed, "P\'")',
+        "    pass"
     ),
     Mutation(
         "23",
@@ -449,8 +449,8 @@ MUTATIONS: tuple[Mutation, ...] = (
         "56",
         "a scalar of exactly zero is unresolvable, not a demonstrated violation",
         "src/lyapunov/runtime.py",
-        "    if sample.decrease > scalar_floor:",
-        "    if sample.decrease >= 0.0:",
+        "    if sample.scaled_decrease > scalar_floor:",
+        "    if sample.scaled_decrease >= 0.0:",
     ),
     Mutation(
         "57",
@@ -468,17 +468,19 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         "59",
-        "the coarse bucket is derived from the code, never stated twice",
+        "no coarse status alias may reappear beside the code",
         "src/lyapunov/runtime.py",
-        "        return STATUS_BUCKET[self.code]",
-        '        return "certified"',
+        "    @property\n    def inequality_certified(self) -> bool:",
+        '    @property\n    def status(self) -> str:\n'
+        '        return "certified"\n\n'
+        "    @property\n    def inequality_certified(self) -> bool:",
     ),
     Mutation(
         "60",
         "no doc renames a runtime status row",
         "docs/RUNTIME-STATUS-v1.md",
-        "| `NUMERICAL_INCONCLUSIVE` | inconclusive |",
-        "| `NUMERICALLY_FINE` | certified |",
+        "| `NUMERICAL_INCONCLUSIVE` | `|max eig(M)|`",
+        "| `NUMERICALLY_FINE` | `|max eig(M)|`",
     ),
     Mutation(
         "61",
@@ -519,10 +521,10 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         "66",
-        "an overflowing V or scalar decrease is refused, never certified",
+        "the scaled evaluation is required finite, never read as-is",
         "src/lyapunov/runtime.py",
-        '    scalars = require_finite_result(scalars, "V and the scalar decrease")\n',
-        "",
+        "    scaled = require_finite_result(\n",
+        "    scaled = (\n",
     ),
     Mutation(
         "67",
@@ -580,6 +582,63 @@ MUTATIONS: tuple[Mutation, ...] = (
         "a bare cargo run must resolve a binary",
         "guests/discrete-morphisms-v1/Cargo.toml",
         'default-run = "discrete-morphisms-v1"\n',
+        "",
+    ),
+    Mutation(
+        "75",
+        "the symmetry test is relative to the magnitude of the matrix",
+        "src/lyapunov/linalg.py",
+        "    tolerance = SYMMETRY_RELATIVE * float(np.max(np.abs(array)))",
+        "    tolerance = SYMMETRY_RELATIVE",
+    ),
+    Mutation(
+        "76",
+        "the residual gate is relative to Q, never an absolute floor",
+        "src/lyapunov/checks.py",
+        "    passed = residual <= max(rtol * scale, backward)",
+        "    passed = residual <= max(rtol * scale, backward, 1e-8)",
+    ),
+    Mutation(
+        "77",
+        "chart invariance is relative to V, never an absolute floor",
+        "src/lyapunov/checks.py",
+        "    passed = residual <= rtol * scale",
+        "    passed = residual <= rtol * scale + 1e-10",
+    ),
+    Mutation(
+        "78",
+        "the solve gate scales with Q, with no floor of one",
+        "src/lyapunov/equation.py",
+        "    q_scale = float(np.max(np.abs(Q_mat)))",
+        "    q_scale = max(1.0, float(np.max(np.abs(Q_mat))))",
+    ),
+    Mutation(
+        "79",
+        "the state scale is a power of two, so the rescale is exact",
+        "src/lyapunov/runtime.py",
+        "    return float(np.ldexp(1.0, int(np.frexp(peak)[1]) - 1))",
+        "    return peak",
+    ),
+    Mutation(
+        "80",
+        "a state at DBL_MAX must not scale to an infinite divisor",
+        "src/lyapunov/runtime.py",
+        "    return float(np.ldexp(1.0, int(np.frexp(peak)[1]) - 1))",
+        "    return float(np.ldexp(1.0, int(np.frexp(peak)[1])))",
+    ),
+    Mutation(
+        "81",
+        "the level comparison goes through the scaling, not around it",
+        "src/lyapunov/runtime.py",
+        "    if level is not None and _exceeds_level(sample, level):",
+        "    if level is not None and sample.value > level:",
+    ),
+    Mutation(
+        "82",
+        "a reported value that does not fit is recorded, not hidden",
+        "src/lyapunov/runtime.py",
+        "        or (value == 0.0 and scaled_value != 0.0)\n"
+        "        or (decrease == 0.0 and scaled_decrease != 0.0)\n",
         "",
     ),
     Mutation(

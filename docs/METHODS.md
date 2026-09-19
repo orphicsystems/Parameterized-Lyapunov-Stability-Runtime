@@ -45,6 +45,12 @@ Delta V(x, theta) = x^T ( A(theta)^T P(theta) A(theta) - P(theta) ) x.
 A sample is certified when P is positive definite and the decrease matrix
 is negative definite by more than the float64 resolution of forming it.
 
+The evaluation happens at `x / s` with `s` the largest power of two not
+exceeding `max|x|`. Quadratic classification is homogeneous, so every sign is
+unchanged, the division is exact, and a state whose unscaled `V` overflows
+still gets a conclusion -- with `value_out_of_range` recording that the
+reported number did not fit.
+
 That last clause is not a safety margin. `max eig(M)` is read off a matrix
 floating-point arithmetic built, so below the error in that construction
 its sign is rounding rather than a decrease, and an instrument that reads
@@ -146,8 +152,9 @@ so a monitor keys on an enumerated outcome rather than on an exception
 message or a bare boolean: `CERTIFIED_WITH_MARGIN`, `MARGIN_LOW`,
 `NOT_CERTIFIED`, `DECREASE_NOT_DEFINITE`, `NUMERICAL_INCONCLUSIVE`,
 `NUMERICAL_OVERFLOW`, `OUTSIDE_PARAMETER_BOX`, `OUTSIDE_LEVEL_SET`,
-`CERTIFICATE_NOT_POSITIVE`. `Verdict.status` is the coarse bucket, derived
-from the code so the two cannot drift.
+`CERTIFICATE_NOT_POSITIVE`. There is no coarse `status` alias: the one that
+existed mapped `MARGIN_LOW` to `"certified"`, contradicting the three fields
+beside it.
 
 There is no single `certified` boolean. Three questions were hiding inside
 one: `inequality_certified` (did the inequality resolvably hold -- the

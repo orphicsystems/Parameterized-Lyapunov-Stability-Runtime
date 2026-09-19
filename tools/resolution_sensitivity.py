@@ -29,6 +29,16 @@ The number that must be zero is the false certification: the instrument
 certifying a decrease that exact arithmetic says is not there. Over-refusal
 is the price, and it is reported rather than hidden.
 
+What this study can and cannot support. ``p(n) = n**2`` is a conservative
+MODEL of the LAPACK symmetric eigensolver's backward error, not a theorem:
+LAPACK guarantees only that the polynomial is "modestly growing". So the
+defensible claim is "no false certification in the declared population, at
+the declared dimensions, in the declared environment" -- which the record
+below states explicitly. "Factor one is universally sufficient" is NOT
+supported and is not claimed anywhere. Both the population and the
+environment are written into the record so a reader can see the edge of the
+evidence rather than infer it.
+
     python tools/resolution_sensitivity.py
     python tools/resolution_sensitivity.py --draws 400 --seed 7
 
@@ -60,6 +70,30 @@ from lyapunov.equation import (  # noqa: E402
 from lyapunov.linalg import NumericalOverflow  # noqa: E402
 from lyapunov.plants import constant_plant  # noqa: E402
 from lyapunov.record import as_companion_record  # noqa: E402
+
+
+def environment() -> dict:
+    """What the measurement was made on. The bound is portable; the
+    eigensolver's actual backward error is not necessarily."""
+    import platform
+    import sys
+
+    config = {}
+    try:  # numpy >= 2 reports the linked BLAS/LAPACK as dicts
+        built = np.__config__.show(mode="dicts").get("Build Dependencies", {})
+        for name in ("blas", "lapack"):
+            info = built.get(name) or {}
+            if info:
+                config[name] = f"{info.get('name', '?')} {info.get('version', '?')}"
+    except Exception:  # pragma: no cover - reporting must never fail the study
+        config = {}
+    return {
+        "numpy": np.__version__,
+        "python": sys.version.split()[0],
+        "platform": platform.platform(),
+        "machine": platform.machine(),
+        "linear_algebra": config or "unreported",
+    }
 
 FACTORS = (1.0, 2.0, 4.0, 8.0, 16.0)
 DIMENSIONS = (2, 3, 4, 6, 8)
@@ -221,8 +255,19 @@ def run(draws: int, seed: int) -> dict:
 
 
 def render(result: dict) -> str:
+    env = result.get("environment", {})
+    pop = result.get("dimensions", [])
     lines = [
         "# Resolution factor sensitivity",
+        "",
+        f"Dimensions: {', '.join(str(d) for d in pop) or 'unreported'}. "
+        f"NumPy {env.get('numpy', '?')}, Python {env.get('python', '?')}, "
+        f"{env.get('machine', '?')}, linear algebra: {env.get('linear_algebra', 'unreported')}.",
+        "",
+        "`p(n) = n**2` is a conservative model of the LAPACK symmetric",
+        "eigensolver's backward error, not a theorem. The supported claim is",
+        "\"no false certification in this population, at these dimensions, in",
+        "this environment\" -- not that factor 1.0 is universally sufficient.",
         "",
         "Ground truth is exact rational LDL^T on the same float `A` and `P`,",
         "so `false_certify` counts decreases the instrument certified that are",
@@ -254,6 +299,8 @@ def main() -> int:
     args = parser.parse_args()
 
     result = run(args.draws, args.seed)
+    result["environment"] = environment()
+    result["dimensions"] = list(DIMENSIONS)
     print(render(result))
 
     shipped = [r for r in result["rows"] if r["factor"] == DECREASE_RESOLUTION_FACTOR]
@@ -268,6 +315,25 @@ def main() -> int:
                 "dimensions": list(DIMENSIONS),
                 "shipped_factor": DECREASE_RESOLUTION_FACTOR,
                 "ground_truth": "exact rational LDL^T on A^T P + P A",
+                "environment": environment(),
+                "population": {
+                    "boundary": (
+                        "max eig(M) bisected onto a target drawn log-uniformly "
+                        "across the floor on both sides of zero; P is the "
+                        "identity or a random SPD matrix; A is standard normal"
+                    ),
+                    "ordinary": (
+                        "random stable A with the certificate solved against "
+                        "Q = I; the population a monitor would actually see"
+                    ),
+                },
+                "claim": (
+                    "no false certification in this population, at these "
+                    "dimensions, in this environment. p(n) = n**2 is a "
+                    "conservative model of the LAPACK eigensolver backward "
+                    "error, not a theorem, so universal sufficiency of factor "
+                    "1.0 is NOT claimed"
+                ),
                 "rows": result["rows"],
             },
         )
@@ -288,7 +354,7 @@ def main() -> int:
     if any(r["false_certify"] for r in shipped):
         return 1
     print("\nno false certification at or above the shipped factor "
-          f"{DECREASE_RESOLUTION_FACTOR:g}")
+          f"{DECREASE_RESOLUTION_FACTOR:g}, in this population and environment")
     return 0
 
 

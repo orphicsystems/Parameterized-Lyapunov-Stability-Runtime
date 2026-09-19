@@ -63,10 +63,10 @@ certificate. Trajectory finite differences of V are not a certificate.
 | --- | --- |
 | `CERTIFIED_WITH_MARGIN` | negative definite here, resolvably, with room |
 | `MARGIN_LOW` | negative definite, but short of the margin the caller declared |
+| `NUMERICAL_OVERFLOW` | the arithmetic left float64 although every input was finite |
 | `NOT_CERTIFIED` | `V` resolvably does not decrease at this sample |
 | `DECREASE_NOT_DEFINITE` | the form is not negative definite, yet this sample decreases |
 | `NUMERICAL_INCONCLUSIVE` | the decrease is smaller than the float64 error in computing it |
-| `NUMERICAL_OVERFLOW` | the arithmetic left float64 although every input was finite |
 | `OUTSIDE_PARAMETER_BOX` | `theta` or `theta_dot` is outside the declared box; no sample is produced |
 | `OUTSIDE_LEVEL_SET` | `V(x)` exceeds a declared level |
 | `CERTIFICATE_NOT_POSITIVE` | `P` is not positive definite here |
@@ -79,12 +79,16 @@ scales with `A`, `P` and `n`, so the same plant in millimetres and in metres
 gets the same answer. It is not a safety margin; a caller declares one with
 `required_margin`, and a declared margin may only tighten.
 
-There is no single `certified` boolean, because three questions were hiding
-inside one. `inequality_certified` is the mathematics, `meets_required_margin`
-is the caller's policy, and `operationally_acceptable` is the one status a
-monitor may treat as quiet. A sample outside its declared level set
-satisfies the first two and not the third, which is the row that makes the
-separation worth having.
+There is no single `certified` boolean and no coarse `status` alias, because
+three questions were hiding inside one. `inequality_certified` is the
+mathematics, `meets_required_margin` is the caller's policy, and
+`operationally_acceptable` is the one status a monitor may treat as quiet. A
+sample outside its declared level set satisfies the first two and not the
+third, which is the row that makes the separation worth having.
+
+A large state is scaled rather than refused: classification is homogeneous,
+so evaluation happens at `x / s` for a power of two `s`, and a state whose
+`V` overflows still gets a conclusion with `value_out_of_range` set.
 
 A deployed monitor also needs `MODEL_MISMATCH`, `STALE_STATE`,
 `INVALID_SENSOR_DATA`, `CERTIFICATE_EXPIRED` and `RUNTIME_FAULT`. Each

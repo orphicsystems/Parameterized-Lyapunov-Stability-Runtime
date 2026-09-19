@@ -5,13 +5,13 @@ import pytest
 
 from lyapunov.certificates import quadratic
 from lyapunov.charts import LinearChart, push_certificate
-from lyapunov.constitution import MAX_KRONECKER_DIM, MIN_DECREASE_MARGIN, SYMMETRY_ATOL
+from lyapunov.constitution import MAX_KRONECKER_DIM, MIN_DECREASE_MARGIN, SYMMETRY_RELATIVE
 from lyapunov.equation import solve_lyapunov
 from lyapunov.plants import plant_from_jacobian
 
 
 def test_constitution_values_are_frozen():
-    assert SYMMETRY_ATOL == 1e-12
+    assert SYMMETRY_RELATIVE == 1e-12
     assert MIN_DECREASE_MARGIN == 0.0
     assert MAX_KRONECKER_DIM == 24
 

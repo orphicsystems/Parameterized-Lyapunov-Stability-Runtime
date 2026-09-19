@@ -633,3 +633,41 @@ def test_the_sensitivity_markdown_and_json_were_written_by_the_same_run():
             "results/resolution_sensitivity.md is stale; rerun "
             "tools/resolution_sensitivity.py --write"
         )
+
+
+# --- the independent consumer is the freeze test -------------------------
+
+
+def test_the_consumer_touches_only_the_public_surface():
+    """It is the artifact that decides whether the interface is frozen.
+
+    Written against the installed wheel: every ``lyapunov`` name it uses must
+    be in ``__all__``, and it must not reach into a submodule or a private
+    name. If this needs an edit to keep working, the interface moved.
+    """
+    import ast
+
+    import lyapunov
+
+    source = (ROOT / "consumer" / "shadow_monitor.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            assert node.module is None or not node.module.startswith("lyapunov."), (
+                f"the consumer reaches into {node.module}; it must use the "
+                "package surface only"
+            )
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            if node.value.id == "L" and node.attr != "__version__":
+                assert not node.attr.startswith("_"), f"private name L.{node.attr}"
+                assert node.attr in lyapunov.__all__, (
+                    f"L.{node.attr} is not in lyapunov.__all__"
+                )
+
+
+def test_ci_runs_the_consumer_against_the_built_wheel():
+    workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+    assert "consumer/shadow_monitor.py" in workflow, (
+        "the freeze test must run in CI or it is not a test"
+    )
+    assert "dist/*.whl" in workflow, "it must run against the wheel, not the source tree"

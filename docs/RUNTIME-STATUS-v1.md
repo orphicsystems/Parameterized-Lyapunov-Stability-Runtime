@@ -2,23 +2,27 @@
 
 What one evaluation is allowed to say, as a code a monitor can key on.
 
-`verdict()` returns a `Verdict` whose `code` is one of the eight below.
-`status` is the coarse bucket the earlier call sites read, derived from the
-code so the two cannot drift apart. A monitor reads `code`.
+`verdict()` returns a `Verdict` whose `code` is one of the nine below. There
+is no coarse `status` alias beside it. The one that existed mapped
+`MARGIN_LOW` to `"certified"`, so a single verdict could report
+`inequality_certified=true`, `meets_required_margin=false`,
+`operationally_acceptable=false` and `status="certified"` at the same time. A
+one-word summary that disagrees with the three fields next to it is worse
+than no summary.
 
 ## The vocabulary
 
-| code | bucket | what it means |
-| --- | --- | --- |
-| `CERTIFIED_WITH_MARGIN` | certified | the decrease form is negative definite here, resolvably, and by more than any margin the caller declared |
-| `MARGIN_LOW` | certified | negative definite and resolvable, but short of the margin the caller declared |
-| `NOT_CERTIFIED` | violated | `x^T M x` is positive beyond its own resolution: `V` does not decrease at this sample |
-| `DECREASE_NOT_DEFINITE` | inconclusive | the form is resolvably not negative definite, yet this sample decreases. The third outcome |
-| `NUMERICAL_INCONCLUSIVE` | inconclusive | `|max eig(M)|` is at or below the resolution of forming `M`. The sign is rounding |
-| `NUMERICAL_OVERFLOW` | inconclusive | the arithmetic left float64 although every input was finite. No sample is produced |
-| `OUTSIDE_PARAMETER_BOX` | outside-box | `theta` or `theta_dot` is outside the declared box. No sample is produced |
-| `OUTSIDE_LEVEL_SET` | outside-level | `V(x)` exceeds the declared level. Says nothing about the decrease |
-| `CERTIFICATE_NOT_POSITIVE` | violated | `P` is not positive definite here, so there is no certificate to evaluate |
+| code | what it means |
+| --- | --- |
+| `CERTIFIED_WITH_MARGIN` | the decrease form is negative definite here, resolvably, and by more than any margin the caller declared |
+| `MARGIN_LOW` | negative definite and resolvable, but short of the margin the caller declared |
+| `NOT_CERTIFIED` | `x^T M x` is positive beyond its own resolution: `V` does not decrease at this sample |
+| `DECREASE_NOT_DEFINITE` | the form is resolvably not negative definite, yet this sample decreases. The third outcome |
+| `NUMERICAL_INCONCLUSIVE` | `|max eig(M)|` is at or below the resolution of forming `M`. The sign is rounding |
+| `NUMERICAL_OVERFLOW` | the arithmetic left float64 although every input was finite. No sample is produced |
+| `OUTSIDE_PARAMETER_BOX` | `theta` or `theta_dot` is outside the declared box. No sample is produced |
+| `OUTSIDE_LEVEL_SET` | `V(x)` exceeds the declared level. Says nothing about the decrease |
+| `CERTIFICATE_NOT_POSITIVE` | `P` is not positive definite here, so there is no certificate to evaluate |
 
 ## Three questions, three fields
 
@@ -249,6 +253,65 @@ A `level` that is not a real finite number is refused. `level=nan` made
 vanished — the easiest kwarg-that-changes-the-law to reach by accident from
 an unparsed configuration field. `level=None` is how a caller says there is
 no level.
+
+## A large state is not a refusal
+
+Quadratic classification is homogeneous: `V(cx) = c^2 V(x)` and
+`(cx)^T M (cx) = c^2 x^T M x`, so for `c > 0` every SIGN is invariant. The
+evaluation therefore happens at `x / s`, with `s` the largest power of two
+not exceeding `max|x|` -- a power of two so the division is exact, so the
+scaled state is the same sample rather than a nearby one.
+
+That separates two things an earlier draft confused:
+
+- **the conclusion is resolvable, the reported number is not.** At
+  `||x|| ~ 1e160` the unscaled `V` and `x^T M x` both reach infinity. The
+  conclusion is still exact, so the verdict is a real one and
+  `CertificateSample.value_out_of_range` records that the printed number did
+  not fit. It is set for underflow too: at `||x|| ~ 1e-200` the reported `V`
+  is `0.0` while the scaled value says it is not zero.
+- **the conclusion itself is unresolved.** `NUMERICAL_OVERFLOW`, and only
+  when forming `M` or the scaled scalars leaves float64.
+
+A peak near the largest finite double is the trap: `2**frexp(peak)[1]` is the smallest
+power of two at or above the peak, and it OVERFLOWS there. An infinite scale
+divides the state to exactly zero, so the evaluator would classify the
+origin while reporting on the sample. The scale is `2**(e-1)`, which is
+always representable and leaves the scaled state in `[1, 2)`.
+
+The level comparison goes through the scaling rather than around it:
+`V > level` iff `scaled_value > level / s**2`, with the two degenerate cases
+decided explicitly rather than left to a NaN comparison that silently
+answers "no" -- `s**2` infinite makes the threshold zero, and `s**2`
+underflowed to zero means `V` is below any positive level.
+
+## No absolute tolerance on a quantity with units
+
+The signature defect of this package, found and fixed in five places now:
+a constant with units applied to a quantity whose scale the package cannot
+see. The decrease (certifying on the sign of `max eig(M)`), the declared
+parameter box (`1e-15` of slack), and then:
+
+| was | symptom at large scale | symptom at small scale |
+| --- | --- | --- |
+| `SYMMETRY_ATOL = 1e-12` | a lightly damped `w = 1e3` axis solves to `max|P| = 2.5e5`; across a basis change its skew is 0.26 ULP and every front door refused it | at `max|P| ~ 1e-12` a matrix 30% asymmetric was accepted and silently symmetrised |
+| `check_equation_residual` `atol = 1e-8` | -- | at `|Q| = 1e-10` it published `[PASS] EQUATION_RESIDUAL` for a `P` three times wrong, residual 2.0x `|Q|` |
+| `check_chart_invariance` `atol = 1e-10` | -- | at `|P| ~ 1e-12` the floor was fifty times `V`, so the check passed a real break |
+| `solve_lyapunov` `q_scale = max(1.0, max|Q|)` | -- | at `|Q| = 1e-12` the gate's tolerance was `1e4` times `|Q|` |
+
+`SYMMETRY_RELATIVE = 1e-12` is now relative to `max|P|`, which is bit-for-bit
+the old behaviour at unit scale and correct elsewhere. The two checks lost
+their additive `atol` entirely: an additive absolute term can only ever
+LOOSEN a relative law, so it cannot be a tightening knob. `rtol` is the only
+dial and it tightens.
+
+`charts.py` had already diagnosed this exact mechanism -- "grows with the
+UNIT SCALE of T and not with its conditioning" -- and treated it by
+projecting the skew out of its own pushforward. Correct for a congruence the
+package computed itself, and it left the root cause standing for every
+declared `P`. With the tolerance relative, that projection sits four
+thousand times inside the bound and has been removed; it could only have
+hidden a skew that was not roundoff.
 
 ## Versioning
 

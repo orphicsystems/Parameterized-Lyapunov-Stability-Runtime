@@ -13,7 +13,7 @@ def test_equilibrium_is_certified():
     plant = hurwitz2()
     cert = certificate_for_plant(plant)
     result = verdict(plant, cert, [0.0, 0.0])
-    assert result.status == "certified"
+    assert result.inequality_certified
     assert result.sample.value == 0.0
     assert result.sample.decrease == 0.0
 
@@ -32,7 +32,7 @@ def test_level_set_exclusion():
     cert = certificate_for_plant(plant)
     sample = evaluate(plant, cert, [1.0, 1.0])
     result = verdict(plant, cert, [1.0, 1.0], level=0.1 * sample.value)
-    assert result.status == "outside-level"
+    assert result.code == "OUTSIDE_LEVEL_SET"
 
 
 def test_affine_certificate_needs_rate_in_continuous_time():

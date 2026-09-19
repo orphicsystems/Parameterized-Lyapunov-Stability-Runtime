@@ -1,5 +1,12 @@
 # Resolution factor sensitivity
 
+Dimensions: 2, 3, 4, 6, 8. NumPy 2.5.3, Python 3.13.12, x86_64, linear algebra: {'blas': 'scipy-openblas 0.3.34.106.0', 'lapack': 'scipy-openblas 0.3.34.106.0'}.
+
+`p(n) = n**2` is a conservative model of the LAPACK symmetric
+eigensolver's backward error, not a theorem. The supported claim is
+"no false certification in this population, at these dimensions, in
+this environment" -- not that factor 1.0 is universally sufficient.
+
 Ground truth is exact rational LDL^T on the same float `A` and `P`,
 so `false_certify` counts decreases the instrument certified that are
 provably not negative definite, and `over_refuse` counts real

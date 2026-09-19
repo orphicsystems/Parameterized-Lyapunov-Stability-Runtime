@@ -15,6 +15,21 @@
   ],
   "shipped_factor": 1.0,
   "ground_truth": "exact rational LDL^T on A^T P + P A",
+  "environment": {
+    "numpy": "2.5.3",
+    "python": "3.13.12",
+    "platform": "Linux-6.18.44-fc-v37-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "linear_algebra": {
+      "blas": "scipy-openblas 0.3.34.106.0",
+      "lapack": "scipy-openblas 0.3.34.106.0"
+    }
+  },
+  "population": {
+    "boundary": "max eig(M) bisected onto a target drawn log-uniformly across the floor on both sides of zero; P is the identity or a random SPD matrix; A is standard normal",
+    "ordinary": "random stable A with the certificate solved against Q = I; the population a monitor would actually see"
+  },
+  "claim": "no false certification in this population, at these dimensions, in this environment. p(n) = n**2 is a conservative model of the LAPACK eigensolver backward error, not a theorem, so universal sufficiency of factor 1.0 is NOT claimed",
   "rows": [
     {
       "population": "boundary",
@@ -124,5 +139,5 @@
     "physical_validation": "not_started",
     "deployment_authorization": "prohibited"
   },
-  "record_digest": "6fb8a71691cd563acaf15d9fe61768446aff5d42fa33c35690bb4cf58b15d00d"
+  "record_digest": "7ddc00a8ad5ae686a6b4cc088f159f6f1fb637e01eaa78c51ea074fd43ba1b6b"
 }

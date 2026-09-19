@@ -19,7 +19,7 @@ from .claims import (
     require_claim,
 )
 from .charts import LinearChart, push_certificate, push_plant
-from .constitution import MIN_DECREASE_MARGIN
+from .constitution import MIN_DECREASE_MARGIN, RESIDUAL_BACKWARD_FACTOR
 from .equation import decrease_matrix
 from .linalg import NumericalOverflow, hermitian_eigvals
 from .plants import AffinePlant, LinearPlant, Plant
@@ -63,9 +63,14 @@ def _require_tightening(atol: float) -> float:
     return value
 
 
-DEFAULT_EQUATION_ATOL = 1e-8
+# There is deliberately no absolute atol on either scale-relative check.
+# An ADDITIVE absolute term can only ever loosen a relative law, so it cannot
+# be a tightening knob, and as a default it silently swallowed the problem:
+# with atol = 1e-8, check_equation_residual published
+# "[PASS] EQUATION_RESIDUAL" for a P that was three times wrong, because at
+# ||Q|| = 1e-10 the floor was larger than the whole equation. rtol is the only
+# dial and it tightens.
 DEFAULT_EQUATION_RTOL = 1e-8
-DEFAULT_CHART_ATOL = 1e-10
 DEFAULT_CHART_RTOL = 1e-9
 
 
@@ -220,7 +225,6 @@ def check_chart_invariance(
     chart: LinearChart,
     x: ArrayLike,
     *,
-    atol: float = DEFAULT_CHART_ATOL,
     rtol: float = DEFAULT_CHART_RTOL,
 ) -> CheckResult:
     """V and the scalar decrease must be invariant under x' = T x.
@@ -232,7 +236,6 @@ def check_chart_invariance(
     sweeping charts sees it the same way as any other failure. The refusal
     itself still stands in ``push_certificate``.
     """
-    atol = _require_no_looser(atol, DEFAULT_CHART_ATOL, "atol")
     rtol = _require_no_looser(rtol, DEFAULT_CHART_RTOL, "rtol")
     sample = evaluate(plant, certificate, x)
     try:
@@ -256,8 +259,10 @@ def check_chart_invariance(
     value_gap = abs(sample.value - primed.value)
     decrease_gap = abs(sample.decrease - primed.decrease)
     residual = max(value_gap, decrease_gap)
-    scale = max(abs(sample.value), abs(sample.decrease), 1e-16)
-    passed = residual <= atol + rtol * scale
+    # No absolute floor: at ||P|| ~ 1e-12 an atol of 1e-10 was fifty times V
+    # itself, so the check passed a real 1e-11 invariance break.
+    scale = max(abs(sample.value), abs(sample.decrease))
+    passed = residual <= rtol * scale
     return CheckResult(
         name=f"chart:{plant.name}:{chart.name}",
         passed=passed,
@@ -284,16 +289,22 @@ def check_equation_residual(
     certificate: QuadraticCertificate,
     Q: ArrayLike,
     *,
-    atol: float = DEFAULT_EQUATION_ATOL,
     rtol: float = DEFAULT_EQUATION_RTOL,
 ) -> CheckResult:
-    atol = _require_no_looser(atol, DEFAULT_EQUATION_ATOL, "atol")
     rtol = _require_no_looser(rtol, DEFAULT_EQUATION_RTOL, "rtol")
     Q_mat = np.asarray(Q, dtype=float)
     residual_matrix = decrease_matrix(plant.A, certificate.P, time=plant.time) + Q_mat
     residual = float(np.max(np.abs(residual_matrix)))
-    scale = max(float(np.max(np.abs(Q_mat))), 1e-16)
-    passed = residual <= atol + rtol * scale
+    scale = float(np.max(np.abs(Q_mat)))
+    # The floor is the rounding of forming the residual itself, the same
+    # backward-error term solve_lyapunov uses, not a constant with units.
+    backward = (
+        RESIDUAL_BACKWARD_FACTOR
+        * float(np.finfo(float).eps)
+        * float(np.max(np.abs(plant.A)))
+        * float(np.max(np.abs(certificate.P)))
+    )
+    passed = residual <= max(rtol * scale, backward)
     return CheckResult(
         name=f"equation:{plant.name}:{certificate.name}",
         passed=passed,

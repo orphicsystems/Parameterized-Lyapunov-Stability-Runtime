@@ -15,6 +15,8 @@ logic knew what scale it was working at.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -39,7 +41,6 @@ from lyapunov.statuses import (
     OUTSIDE_PARAMETER_BOX,
     RUNTIME_STATUS_VERSION,
     RUNTIME_STATUSES,
-    STATUS_BUCKET,
     require_status,
 )
 
@@ -189,7 +190,8 @@ def test_the_three_fields_answer_three_different_questions():
         verdict(indefinite, I2, [1.0, 0.0]),
         verdict(plant, cert, [0.8, -0.3], level=1e-9),
         verdict(two_vertex_lpv(), I2, [1.0, 0.0], theta=[9.0]),
-        verdict(constant_plant(np.diag([-1.0, -1.0]), name="o"), I2, [1e200, 1e200]),
+        verdict(constant_plant(np.diag([-1e200, -1e200]), name="o"),
+                quadratic(np.eye(2) * 1e200, name="huge"), [1.0, 1.0]),
     ]
     table = {
         v.code: (v.inequality_certified, v.meets_required_margin, v.operationally_acceptable)
@@ -243,7 +245,6 @@ def test_theta_outside_the_declared_box_is_a_status_with_no_sample():
     plant = two_vertex_lpv()
     result = verdict(plant, I2, [1.0, 0.0], theta=[9.0])
     assert result.code == OUTSIDE_PARAMETER_BOX
-    assert result.status == "outside-box"
     assert result.sample is None
     assert not result.inequality_certified
     assert result.margin == 0.0
@@ -280,20 +281,28 @@ def test_the_box_predicate_and_the_box_refusal_ask_the_same_question():
 # --- the vocabulary itself -----------------------------------------------
 
 
-def test_every_status_has_exactly_one_bucket():
-    assert set(STATUS_BUCKET) == set(RUNTIME_STATUSES)
-    assert set(STATUS_BUCKET.values()) == {
-        "certified",
-        "violated",
-        "inconclusive",
-        "outside-level",
-        "outside-box",
-    }
+def test_there_is_no_coarse_status_alias_beside_the_code():
+    """The alias mapped MARGIN_LOW to "certified".
+
+    A consumer could read inequality_certified=True,
+    meets_required_margin=False, operationally_acceptable=False and
+    status="certified" on the same verdict. A one-word summary that
+    disagrees with the three fields next to it is worse than no summary.
+    """
+    import lyapunov.statuses as statuses
+
+    plant = hurwitz2()
+    from lyapunov.equation import certificate_for_plant
+
+    result = verdict(plant, certificate_for_plant(plant), [0.8, -0.3], required_margin=1e6)
+    assert result.code == MARGIN_LOW
+    assert not result.operationally_acceptable
+    assert not hasattr(result, "status"), "the coarse bucket must not come back"
+    assert not hasattr(statuses, "STATUS_BUCKET")
 
 
 def test_the_held_statuses_are_the_two_that_mean_the_inequality_held():
     assert INEQUALITY_HELD_STATUSES == {CERTIFIED_WITH_MARGIN, MARGIN_LOW}
-    assert all(STATUS_BUCKET[code] == "certified" for code in INEQUALITY_HELD_STATUSES)
 
 
 def test_host_owned_statuses_are_refused_with_the_reason_they_are_out_of_reach():
@@ -338,10 +347,10 @@ def test_only_the_sampleless_statuses_may_arrive_without_a_sample():
         Verdict(code=code, sample=None, details="no sample")
 
 
-def test_the_bucket_is_derived_so_it_cannot_drift_from_the_code():
+def test_a_verdict_carries_the_code_it_was_given_and_no_alias():
     sample = evaluate(hurwitz2(), I2, [1.0, 1.0])
     for code in sorted(RUNTIME_STATUSES - SAMPLELESS):
-        assert Verdict(code=code, sample=sample, details="").status == STATUS_BUCKET[code]
+        assert Verdict(code=code, sample=sample, details="").code == code
 
 
 # --- the checks and the runtime read the same floor ----------------------
@@ -477,25 +486,72 @@ def test_overflow_in_forming_the_decrease_form_is_a_status():
     assert not check_decrease(plant, cert).passed
 
 
-def test_an_overflowing_x_cannot_certify_or_escape_a_violation():
-    """The escape this closes.
+def test_an_overflowing_x_still_reaches_the_right_conclusion():
+    """What the homogeneous scaling buys.
 
-    At ||x|| ~ 1e160 both V and x^T M x reach infinity. The scalar failure
-    test compares against ``resolution * (x^T x)``, which is infinite too,
-    so it was vacuous: a decreasing direction read as CERTIFIED_WITH_MARGIN
-    with V = inf, and a genuinely violating one read as
-    DECREASE_NOT_DEFINITE rather than as a violation.
+    At ||x|| ~ 1e160 the unscaled V and x^T M x both reach infinity. An
+    earlier draft read one as CERTIFIED_WITH_MARGIN with V = inf and the
+    other as DECREASE_NOT_DEFINITE for a genuinely violating direction,
+    because the scalar failure test compares against ``resolution * (x @ x)``
+    and that is infinite too. Refusing both was the next draft, and safe --
+    but unnecessary, because quadratic classification is homogeneous. The
+    conclusion is read at x / s with s a power of two, so it is exact; only
+    the reported number does not fit, and that is said rather than refused.
     """
     decreasing = constant_plant(np.diag([-1.0, -1.0]), name="stable")
     violating = constant_plant(np.diag([-1.0, 0.5]), name="unstable-in-x2")
-    for plant, x in ((decreasing, [1e200, 1e200]), (violating, [0.0, 1e200])):
-        result = verdict(plant, I2, x)
-        assert result.code == NUMERICAL_OVERFLOW, plant.name
-        assert result.sample is None
-        assert not result.operationally_acceptable
-    # below the overflow the same directions classify normally
-    assert verdict(decreasing, I2, [1e100, 1e100]).code == CERTIFIED_WITH_MARGIN
-    assert verdict(violating, I2, [0.0, 1e100]).code == NOT_CERTIFIED
+    for x in ([1e160, 1e160], [1e200, 1e200], [1e308, 1e308],
+              [np.finfo(float).max, np.finfo(float).max]):
+        good = verdict(decreasing, I2, x)
+        assert good.code == CERTIFIED_WITH_MARGIN, x
+        assert good.sample.value_out_of_range, "V should not have fitted"
+        assert np.isfinite(good.sample.scaled_value)
+        assert good.sample.scaled_value > 0.0
+        bad = verdict(violating, I2, [0.0, x[0]])
+        assert bad.code == NOT_CERTIFIED, x
+        assert not bad.operationally_acceptable
+
+
+def test_the_state_scale_is_a_power_of_two_so_the_rescale_is_exact():
+    from lyapunov.runtime import _state_scale
+
+    for peak in (1.0, 3.7, 1e-320, 5e-324, 1e160, 1e308, np.finfo(float).max):
+        x = np.array([peak, peak / 3.0])
+        s = _state_scale(x)
+        assert np.isfinite(s) and s > 0.0, peak
+        mantissa, exponent = np.frexp(s)
+        assert mantissa == 0.5, f"{s!r} is not a power of two"
+        # dividing by a power of two loses nothing
+        assert np.all((x / s) * s == x), peak
+        assert 1.0 <= float(np.max(np.abs(x / s))) < 2.0, peak
+    assert _state_scale(np.zeros(2)) == 1.0
+
+
+def test_the_level_comparison_is_exact_through_the_scaling():
+    stable = constant_plant(np.diag([-1.0, -1.0]), name="stable")
+    cases = [
+        ([1e200, 1e200], 1.0, OUTSIDE_LEVEL_SET),   # V overflows, level finite
+        ([1e308, 1e308], 1e300, OUTSIDE_LEVEL_SET),
+        ([1e-200, 1e-200], 1.0, CERTIFIED_WITH_MARGIN),
+        ([1e-200, 1e-200], 0.0, OUTSIDE_LEVEL_SET),  # V underflows but is > 0
+        ([1.0, 1.0], 3.0, CERTIFIED_WITH_MARGIN),
+        ([1.0, 1.0], 1.0, OUTSIDE_LEVEL_SET),
+        ([0.0, 0.0], 0.0, CERTIFIED_WITH_MARGIN),    # V is exactly 0
+    ]
+    for x, level, expected in cases:
+        assert verdict(stable, I2, x, level=level).code == expected, (x, level)
+
+
+def test_a_state_at_dbl_max_does_not_silently_become_the_origin():
+    # 2**frexp(peak)[1] OVERFLOWS for a peak near DBL_MAX, and an infinite
+    # scale divides the state to exactly zero -- classifying the origin while
+    # claiming to classify the sample. The scale is 2**(e-1) for that reason.
+    from lyapunov.runtime import _state_scale
+
+    x = np.array([np.finfo(float).max, np.finfo(float).max])
+    assert np.isfinite(_state_scale(x))
+    sample = evaluate(constant_plant(np.diag([-1.0, -1.0]), name="s"), I2, x)
+    assert sample.scaled_value > 0.0, "the scaled state must not be the origin"
 
 
 def test_a_non_finite_input_is_still_the_caller_s_error():
@@ -581,3 +637,38 @@ def test_decrease_matrix_itself_refuses_a_form_that_left_float64():
     assert np.allclose(
         decrease_matrix(np.diag([-1.0, -2.0]), np.eye(2)), np.diag([-2.0, -4.0])
     )
+
+
+def test_a_negative_declared_level_excludes_every_sample():
+    # V >= 0 for a positive definite P, so a negative level excludes
+    # everything. Decided without touching the scaling, which is why it is
+    # its own branch rather than a division that could produce a NaN.
+    stable = constant_plant(np.diag([-1.0, -1.0]), name="stable")
+    for x in ([0.0, 0.0], [1.0, 1.0], [1e200, 1e200], [1e-200, 1e-200]):
+        assert verdict(stable, I2, x, level=-1e-30).code == OUTSIDE_LEVEL_SET, x
+    # and the degenerate scale branches of the comparison itself
+    from lyapunov.runtime import _exceeds_level
+
+    sample = evaluate(stable, I2, [1.0, 1.0])
+    infinite = replace(sample, state_scale=float(np.finfo(float).max))
+    assert _exceeds_level(infinite, 1.0) is True      # s**2 overflows
+    tiny = replace(sample, state_scale=5e-324)
+    assert _exceeds_level(tiny, 1.0) is False         # s**2 underflows to zero
+
+
+def test_a_reported_value_that_underflowed_is_recorded_as_out_of_range():
+    # Both directions count as "the reported number does not fit". At
+    # ||x|| ~ 1e-200 the unscaled V underflows to exactly 0 while the scaled
+    # value says it is not zero, and a consumer printing V = 0.0 for a
+    # strictly positive V should be able to tell.
+    stable = constant_plant(np.diag([-1.0, -1.0]), name="stable")
+    tiny = evaluate(stable, I2, [1e-200, 1e-200])
+    assert tiny.value == 0.0
+    assert tiny.scaled_value > 0.0
+    assert tiny.value_out_of_range
+    huge = evaluate(stable, I2, [1e200, 1e200])
+    assert not np.isfinite(huge.value)
+    assert huge.value_out_of_range
+    ordinary = evaluate(stable, I2, [1.0, 1.0])
+    assert ordinary.value == pytest.approx(2.0)
+    assert not ordinary.value_out_of_range

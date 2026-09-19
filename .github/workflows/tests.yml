@@ -37,6 +37,16 @@ jobs:
         run: uv run --python ${{ matrix.python }} python examples/companion_record.py
       - name: Build package
         run: uv build --python ${{ matrix.python }}
+
+      # The freeze test. An independent consumer written against the
+      # INSTALLED wheel and nothing private. If the public interface moves,
+      # this stops working, and that is the signal.
+      - name: Independent consumer against the built wheel
+        run: |
+          uv venv --python ${{ matrix.python }} .consumer-venv
+          uv pip install --python .consumer-venv/bin/python dist/*.whl
+          .consumer-venv/bin/python consumer/shadow_monitor.py
+        shell: bash
       - name: Run default suite
         run: uv run --python ${{ matrix.python }} --dev pytest -q
 

@@ -34,7 +34,11 @@ Until that decision exists, treat every PASS as a development sample.
 - A declared parameter box is an exact closed interval. No slack is added
   at any scale, for `theta` or for `theta_dot`.
 - Arithmetic that leaves float64 on finite inputs is a refusal carrying a
-  status, not an exception escaping a monitor loop.
+  status, not an exception escaping a monitor loop -- but a large state is
+  SCALED rather than refused, because classification is homogeneous.
+- No absolute tolerance anywhere on a quantity whose units the package does
+  not know. Symmetry is relative to `max|P|`; the residual and chart checks
+  are relative to `|Q|` and to `V`; neither takes an additive `atol`.
 - A verdict carries a `runtime-status-v1` code. The five statuses a
   deployed monitor also needs -- `MODEL_MISMATCH`, `STALE_STATE`,
   `INVALID_SENSOR_DATA`, `CERTIFICATE_EXPIRED`, `RUNTIME_FAULT` -- are
@@ -113,8 +117,8 @@ ratchet: raise it when coverage rises, never lower it so a change fits.
 It was added because the shape of the misses was damning. At 90% nearly
 every uncovered line in the package was a `raise` -- the refusal paths,
 which are the product, were its least exercised code. Writing
-`tests/test_refusals.py` took it to 98.88%, and `test_runtime_status.py`
-with `test_parameter_box.py` to 99.19%.
+`tests/test_refusals.py` took it to 98.88%, and `test_runtime_status.py`,
+`test_parameter_box.py` and `test_relative_tolerances.py` to 99.20%.
 
 Two of the listed gaps closed with this pass. `_parameter_rate`'s
 "theta_dot does not match the certificate" is still unreachable through

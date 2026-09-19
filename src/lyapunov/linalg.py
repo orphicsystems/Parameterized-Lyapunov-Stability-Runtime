@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from .constitution import SYMMETRY_ATOL
+from .constitution import SYMMETRY_RELATIVE
 
 Array = NDArray[np.floating]
 
@@ -54,9 +54,13 @@ def as_square(value: ArrayLike, name: str) -> Array:
 
 def require_symmetric(value: ArrayLike, name: str) -> Array:
     array = as_square(value, name)
-    skew = array - array.T
-    if float(np.max(np.abs(skew))) > SYMMETRY_ATOL:
-        raise ValueError(f"{name} must be symmetric within {SYMMETRY_ATOL}")
+    skew = float(np.max(np.abs(array - array.T)))
+    tolerance = SYMMETRY_RELATIVE * float(np.max(np.abs(array)))
+    if skew > tolerance:
+        raise ValueError(
+            f"{name} must be symmetric within {SYMMETRY_RELATIVE:g} of its own "
+            f"magnitude; skew {skew:.3e} exceeds {tolerance:.3e}"
+        )
     return 0.5 * (array + array.T)
 
 

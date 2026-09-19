@@ -88,7 +88,7 @@ def test_a_hurwitz_plant_is_not_certified_without_a_working_P():
     plant = constant_plant([[-0.1, 10.0], [0.0, -0.1]], name="hurwitz-but-not-by-I")
     assert np.max(np.real(np.linalg.eigvals(plant.A))) < 0.0
     result = verdict(plant, quadratic(np.eye(2), name="P=I"), [1.0, 1.0])
-    assert result.status != "certified"
+    assert not result.inequality_certified
 
 
 # --- "V is a declared quadratic form", i.e. the decrease form must be ND ---
@@ -103,7 +103,7 @@ def test_a_conserved_V_is_not_certified():
     result = verdict(plant, cert, [1.0, 0.0])
     assert result.sample.max_decrease == 0.0
     assert result.sample.decrease == 0.0
-    assert result.status != "certified"
+    assert not result.inequality_certified
     assert not check_decrease(plant, cert).passed
 
 
@@ -117,7 +117,6 @@ def test_the_origin_of_a_marginal_plant_is_inconclusive_not_certified():
     plant = constant_plant([[0.0, 1.0], [-1.0, 0.0]], name="oscillator")
     result = verdict(plant, quadratic(np.eye(2), name="P=I"), [0.0, 0.0])
     assert result.code == NUMERICAL_INCONCLUSIVE
-    assert result.status == "inconclusive"
     assert not result.inequality_certified
     assert result.sample.value == 0.0
 
@@ -588,13 +587,22 @@ def test_no_check_accepts_a_tolerance_looser_than_its_default():
     cert = solve_lyapunov(plant.A, time=plant.time)
     Q = np.eye(2)
     assert check_equation_residual(plant, cert, Q).passed
-    for kwargs in ({"rtol": 1e300}, {"atol": 1.0}, {"rtol": -1.0}, {"atol": float("inf")}):
+    for kwargs in ({"rtol": 1e300}, {"rtol": -1.0}, {"rtol": float("inf")}):
         with pytest.raises(ValueError, match="tol"):
             check_equation_residual(plant, cert, Q, **kwargs)
     chart = LinearChart(name="shear", T=[[1.0, 0.5], [0.3, 1.0]])
-    for kwargs in ({"rtol": 1.0}, {"atol": 1e-3}):
+    for kwargs in ({"rtol": 1.0}, {"rtol": float("nan")}):
         with pytest.raises(ValueError, match="tol"):
             check_chart_invariance(plant, cert, chart, [0.3, -1.1], **kwargs)
+    # There is no additive absolute tolerance on either scale-relative check.
+    # An additive absolute term can only ever LOOSEN a relative law, so it
+    # cannot be a tightening knob; rtol is the only dial, and it tightens.
+    for call in (
+        lambda: check_equation_residual(plant, cert, Q, atol=1e-12),
+        lambda: check_chart_invariance(plant, cert, chart, [0.3, -1.1], atol=1e-12),
+    ):
+        with pytest.raises(TypeError, match="atol"):
+            call()
 
 
 def test_a_tighter_tolerance_is_still_allowed():
@@ -602,7 +610,7 @@ def test_a_tighter_tolerance_is_still_allowed():
 
     plant = hurwitz2()
     cert = solve_lyapunov(plant.A, time=plant.time)
-    assert check_equation_residual(plant, cert, np.eye(2), rtol=0.0, atol=1e-12).passed
+    assert check_equation_residual(plant, cert, np.eye(2), rtol=0.0).passed
 
 
 def test_the_sp1_host_does_not_mint_the_flag_every_document_forbids():

@@ -63,9 +63,11 @@ In development. `results/cross_reference.json` records
 `confirmed_out_of_development: false`. Do not treat a green pytest
   or a written results file as a release.
 
-Current instrument state: 285 Python tests, 16 Rust tests, 74/74
-mutations caught, 9 metamorphic properties clean, 99.19% branch coverage,
-and the resolution bound priced against exact rational arithmetic.
+Current instrument state: 324 Python tests, 16 Rust tests, 82/82
+mutations caught, 9 metamorphic properties clean, 99.20% branch coverage,
+the resolution bound priced against exact rational arithmetic, and an
+independent consumer (`consumer/shadow_monitor.py`) running against the
+built wheel.
 
 Maturity is reported on four axes in every companion record rather than as
 one boolean, because `confirmed_out_of_development: false` reads as though
@@ -131,6 +133,62 @@ class is the one worth recognising on sight.
   command this file tells a human to type. CI last ran on `main` before
   that commit, so nothing went red. Fixed with `default-run`, and
   `test_the_guest_manifest_names_a_default_binary` now reads the manifest.
+
+## Second review pass: the same defect class, three more times
+
+The signature defect -- a constant with units applied to a quantity whose
+scale the package cannot see -- turned up in four more places. Every one is
+reproduced in `tests/test_relative_tolerances.py`.
+
+- **`SYMMETRY_ATOL = 1e-12` refused correct certificates and accepted wrong
+  ones.** A lightly damped `w = 1e3` axis, the most ordinary servo there is,
+  solves to `max|P| = 2.5e5`; expressing that P in another basis leaves a
+  skew of 0.26 ULP, and every front door refused it -- `quadratic`,
+  `affine_quadratic`, `decrease_matrix`, `solve_lyapunov`'s `Q`, and
+  `P_rate`. The workaround it forces on a caller is `0.5*(P + P.T)`, which
+  trains exactly the repair habit "refuse, never repair" exists to prevent.
+  At `max|P| ~ 1e-12` the same constant accepted a matrix 30% asymmetric and
+  silently symmetrised it. Now `SYMMETRY_RELATIVE * max|P|`, bit-for-bit
+  unchanged at unit scale.
+  `charts.py` had already diagnosed this mechanism exactly and treated it by
+  projecting the skew out of its own pushforward. With the tolerance
+  relative that projection is dead code, and it has been removed: it could
+  only have hidden a skew that was not roundoff.
+- **`check_equation_residual` published a false PASS.** With `atol = 1e-8`,
+  at `|Q| = 1e-10` it emitted `[PASS] EQUATION_RESIDUAL` for a `P` three
+  times wrong, residual 2.0x `|Q|`. A PASS with a claim code is the worst
+  failure mode this package has. No shipped pin carried one -- the runners
+  use `Q = I` -- so it was latent, not manifest.
+- **`check_chart_invariance` went vacuous at small scale**: at
+  `|P| ~ 1e-12` the `atol = 1e-10` floor was fifty times `V`.
+- **`solve_lyapunov`'s `q_scale = max(1.0, max|Q|)`** floored the gate's
+  tolerance at `1e4` times `|Q|` for a small `Q`.
+
+Both checks lost their additive `atol` entirely. An additive absolute term
+can only ever LOOSEN a relative law, so it cannot be a tightening knob;
+`rtol` is the only dial and it tightens.
+
+## The API defects the review named
+
+- **`MARGIN_LOW` mapped through `Verdict.status` to `"certified"`**, so a
+  consumer could read `operationally_acceptable=False` and
+  `status="certified"` on one verdict. The coarse alias is gone, along with
+  `STATUS_BUCKET`. The enumerated code and the three fields are the whole
+  contract.
+- **A large state is scaled, not refused.** Classification is homogeneous,
+  so evaluation happens at `x / s` with `s` a power of two -- exact
+  division, same sample. This separates "the conclusion is resolvable but
+  the reported number exceeds float64" (a real verdict, with
+  `value_out_of_range` set) from "the conclusion is unresolved"
+  (`NUMERICAL_OVERFLOW`). A peak near the largest finite double was a trap:
+  `2**frexp(peak)[1]` overflows, and an infinite scale divided the state to
+  exactly zero, classifying the origin while reporting on the sample. The
+  scale is `2**(e-1)`.
+- **The resolution study now declares its population and environment** and
+  states only what it supports. `p(n) = n**2` is a conservative model of the
+  LAPACK eigensolver backward error, not a theorem: "no false certification
+  in this population, at these dimensions, in this environment" is
+  defensible; "factor 1.0 is universally sufficient" is not claimed.
 
 ## Not done, and why
 

@@ -233,7 +233,7 @@ def prop_refusal_stability(rng: np.random.Generator) -> None:
     scaled = verdict(plant, cert, x * float(10.0 ** rng.uniform(-6, 6)))
     if base.inequality_certified != scaled.inequality_certified:
         raise AssertionError(
-            f"rescaling x changed the verdict: {base.status} -> {scaled.status}"
+            f"rescaling x changed the verdict: {base.code} -> {scaled.code}"
         )
 
 

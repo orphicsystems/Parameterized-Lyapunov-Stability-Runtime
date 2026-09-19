@@ -3,8 +3,7 @@
 A monitor cannot key on an exception message and cannot key on a bare
 ``certified`` boolean either. It needs a small, versioned set of outcomes
 that covers what actually happens at a sample, so the code emitted here is
-the contract, and ``Verdict.status`` is only the coarse bucket the older
-call sites read.
+the contract, and there is no coarse bucket beside it.
 
 The vocabulary is deliberately short, because most of what an operational
 monitor wants to report is not something this package is in a position to
@@ -121,20 +120,12 @@ HOST_OWNED_STATUSES: dict[str, str] = {
     ),
 }
 
-#: The coarse bucket each code falls in, kept so older call sites and the
-#: published reports keep reading one word. The bucket is lossy on purpose:
-#: a monitor reads the code.
-STATUS_BUCKET: dict[str, str] = {
-    CERTIFIED_WITH_MARGIN: "certified",
-    MARGIN_LOW: "certified",
-    NOT_CERTIFIED: "violated",
-    CERTIFICATE_NOT_POSITIVE: "violated",
-    DECREASE_NOT_DEFINITE: "inconclusive",
-    NUMERICAL_INCONCLUSIVE: "inconclusive",
-    NUMERICAL_OVERFLOW: "inconclusive",
-    OUTSIDE_LEVEL_SET: "outside-level",
-    OUTSIDE_PARAMETER_BOX: "outside-box",
-}
+# There is deliberately no coarse STATUS_BUCKET here, and no
+# ``Verdict.status``. It mapped MARGIN_LOW to "certified", so a consumer could
+# read inequality_certified=true, meets_required_margin=false,
+# operationally_acceptable=false and status="certified" on one verdict. A
+# one-word alias that disagrees with the three fields beside it is a trap; the
+# enumerated code and the three booleans are the whole contract.
 
 
 def require_status(code: str) -> str:
