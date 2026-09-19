@@ -512,3 +512,124 @@ def test_the_status_doc_states_the_frozen_version():
 
     doc = (ROOT / "docs" / "RUNTIME-STATUS-v1.md").read_text(encoding="utf-8")
     assert RUNTIME_STATUS_VERSION in doc
+
+
+# --- the guest manifest must resolve a binary ----------------------------
+
+
+def test_the_guest_manifest_names_a_default_binary():
+    """``cargo run`` must resolve, because CI and HANDOFF both type it bare.
+
+    Adding ``src/bin/differential.rs`` gave the crate a second binary and
+    a bare ``cargo run`` stopped resolving one. CI last ran on main before
+    that commit, so the break sat latent in the ``guest`` job rather than
+    turning anything red.
+    """
+    manifest = (ROOT / "guests" / "discrete-morphisms-v1" / "Cargo.toml").read_text(
+        encoding="utf-8"
+    )
+    binaries = sorted(
+        path.stem
+        for path in (ROOT / "guests" / "discrete-morphisms-v1" / "src" / "bin").glob("*.rs")
+    )
+    binaries.append("discrete-morphisms-v1")  # src/main.rs, named in [[bin]]
+    if len(binaries) > 1:
+        assert 'default-run = "discrete-morphisms-v1"' in manifest, (
+            f"the crate builds {sorted(binaries)}; a bare `cargo run` cannot "
+            "choose between them without default-run"
+        )
+
+
+def test_ci_and_the_handoff_type_the_same_guest_commands():
+    workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+    handoff = (ROOT / "HANDOFF.md").read_text(encoding="utf-8")
+    for command in ("cargo test --locked", "cargo run --locked"):
+        assert command in workflow, f"CI no longer runs {command!r}"
+    assert "cargo test" in handoff and "cargo run" in handoff
+
+
+# --- maturity is four axes, and one of them is a prohibition -------------
+
+
+def test_every_record_reports_maturity_on_four_axes():
+    from lyapunov.record import MATURITY, as_companion_record
+
+    record = as_companion_record("probe", {})
+    assert set(record["maturity"]) == {
+        "kernel_api",
+        "numerical_validation",
+        "physical_validation",
+        "deployment_authorization",
+    }
+    assert record["maturity"] == MATURITY
+    assert record["confirmed_out_of_development"] is False
+
+
+def test_physical_validation_has_not_started_and_says_so():
+    from lyapunov.record import MATURITY
+
+    # Nothing in this repository has been connected to a plant. The flag
+    # that would be easiest to misread as "servo ready" is the one that
+    # must stay honest without anyone remembering to check it.
+    assert MATURITY["physical_validation"] == "not_started"
+    assert MATURITY["deployment_authorization"] == "prohibited"
+
+
+def test_a_record_cannot_authorize_deployment_by_saying_so():
+    from lyapunov.record import MATURITY, as_companion_record
+
+    for claimed in ("allowed", "permitted", "shadow-mode", ""):
+        with pytest.raises(ValueError, match="deployment_authorization"):
+            as_companion_record(
+                "bad", {"maturity": {**MATURITY, "deployment_authorization": claimed}}
+            )
+    with pytest.raises(ValueError, match="maturity must report exactly"):
+        as_companion_record("bad", {"maturity": {"kernel_api": "frozen"}})
+
+
+def test_the_maturity_axes_are_documented_where_a_consumer_reads_them():
+    doc = (ROOT / "docs" / "COMPANION-RECORD-v1.md").read_text(encoding="utf-8")
+    from lyapunov.record import MATURITY
+
+    for axis, value in MATURITY.items():
+        assert f"`{axis}`" in doc, f"{axis} is in every record but not documented"
+        assert value in doc, f"{axis}={value} is not stated in the doc"
+
+
+# --- the sensitivity pin is a record, and it prices the shipped factor ---
+
+
+def test_the_sensitivity_pin_is_a_bindable_record_about_the_shipped_factor():
+    from lyapunov.constitution import DECREASE_RESOLUTION_FACTOR
+    from lyapunov.record import verify_record
+
+    record = json.loads(
+        (ROOT / "results" / "resolution_sensitivity.json").read_text(encoding="utf-8")
+    )
+    assert verify_record(record), "results/resolution_sensitivity.json is not sealed"
+    assert record["record_kind"] == "resolution-sensitivity"
+    assert record["shipped_factor"] == DECREASE_RESOLUTION_FACTOR
+    assert record["ground_truth"] == "exact rational LDL^T on A^T P + P A"
+    shipped = [r for r in record["rows"] if r["factor"] == DECREASE_RESOLUTION_FACTOR]
+    assert shipped, "the shipped factor is not among the measured ones"
+    for row in record["rows"]:
+        assert row["false_certify"] == 0, (
+            f"factor {row['factor']} certified {row['false_certify']} decreases "
+            "that exact arithmetic denies"
+        )
+    ordinary = [r for r in shipped if r["population"] == "ordinary"]
+    assert ordinary and ordinary[0]["over_refuse"] == 0, (
+        "the shipped factor refuses a real decrease on an ordinary plant"
+    )
+
+
+def test_the_sensitivity_markdown_and_json_were_written_by_the_same_run():
+    markdown = (ROOT / "results" / "resolution_sensitivity.md").read_text(encoding="utf-8")
+    record = json.loads(
+        (ROOT / "results" / "resolution_sensitivity.json").read_text(encoding="utf-8")
+    )
+    for row in record["rows"]:
+        assert f"| {row['population']} | {row['factor']:g} |" in markdown, (
+            "results/resolution_sensitivity.md is stale; rerun "
+            "tools/resolution_sensitivity.py --write"
+        )

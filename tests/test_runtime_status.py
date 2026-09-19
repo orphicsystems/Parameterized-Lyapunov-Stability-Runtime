@@ -20,24 +20,21 @@ import pytest
 
 from lyapunov.certificates import quadratic
 from lyapunov.checks import check_decrease
-from lyapunov.constitution import (
-    DECREASE_RESOLUTION_FACTOR,
-    MARGIN_LOW_MULTIPLE,
-    MIN_DECREASE_MARGIN,
-)
+from lyapunov.constitution import DECREASE_RESOLUTION_FACTOR, MIN_DECREASE_MARGIN
 from lyapunov.equation import decrease_matrix, decrease_resolution
 from lyapunov.plants import affine_box_plant, constant_plant
 from lyapunov.reference_plants import hurwitz2, two_vertex_lpv
-from lyapunov.runtime import Verdict, evaluate, verdict
+from lyapunov.runtime import SAMPLELESS_STATUSES as SAMPLELESS, Verdict, evaluate, verdict
 from lyapunov.statuses import (
     CERTIFICATE_NOT_POSITIVE,
     CERTIFIED_WITH_MARGIN,
-    CERTIFYING_STATUSES,
     DECREASE_NOT_DEFINITE,
     HOST_OWNED_STATUSES,
+    INEQUALITY_HELD_STATUSES,
     MARGIN_LOW,
     NOT_CERTIFIED,
     NUMERICAL_INCONCLUSIVE,
+    NUMERICAL_OVERFLOW,
     OUTSIDE_LEVEL_SET,
     OUTSIDE_PARAMETER_BOX,
     RUNTIME_STATUS_VERSION,
@@ -77,7 +74,7 @@ def test_a_decrease_under_the_floor_is_refused_not_certified():
     plant = constant_plant(_noisy(1.0, 1e-17), name="noise")
     result = verdict(plant, I2, [1.0, 0.0])
     assert result.code == NUMERICAL_INCONCLUSIVE
-    assert not result.certified
+    assert not result.inequality_certified
     assert result.margin_ratio < 1.0
     assert "resolution" in result.details
 
@@ -88,15 +85,29 @@ def test_the_same_refusal_at_every_scale():
     assert codes == {NUMERICAL_INCONCLUSIVE}
 
 
-def test_the_measured_defect_case_is_now_reported_as_a_low_margin():
-    # -2e-14 against a 1.4e-14 floor: resolvably negative, but only just.
-    # It is not a refusal, and it is no longer silently indistinguishable
-    # from a decrease of -2.
+def test_the_measured_defect_case_is_resolvable_and_says_how_narrowly():
+    # -2e-14 against its floor: resolvably negative, but only just. The
+    # status does not encode "only just" -- no global multiple of the
+    # resolution decides that -- margin_ratio reports it and the consumer
+    # reads it. What must not happen is the old behaviour, where a ratio of
+    # 1.4 and a ratio of 1e14 produced the same answer with no way to tell.
+    ratios = []
     for scale in (1e0, 1e3, 1e6):
         result = verdict(constant_plant(_noisy(scale), name="edge"), I2, [1.0, 0.0])
-        assert result.code == MARGIN_LOW
-        assert result.certified
-        assert 1.0 < result.margin_ratio < MARGIN_LOW_MULTIPLE
+        assert result.code == CERTIFIED_WITH_MARGIN
+        assert result.inequality_certified
+        assert result.margin_ratio > 1.0
+        ratios.append(result.margin_ratio)
+    assert max(ratios) - min(ratios) < 1e-9, "the ratio must not depend on scale"
+    assert ratios[0] < 10.0, "this case sits just above its floor"
+    # a host that wants that flagged declares a margin, and gets MARGIN_LOW
+    flagged = verdict(
+        constant_plant(_noisy(1.0), name="edge"), I2, [1.0, 0.0], required_margin=1e-10
+    )
+    assert flagged.code == MARGIN_LOW
+    assert flagged.inequality_certified
+    assert not flagged.meets_required_margin
+    assert not flagged.operationally_acceptable
 
 
 def test_a_healthy_plant_still_certifies_with_margin():
@@ -105,8 +116,9 @@ def test_a_healthy_plant_still_certifies_with_margin():
 
     result = verdict(plant, certificate_for_plant(plant), [0.8, -0.3])
     assert result.code == CERTIFIED_WITH_MARGIN
-    assert result.certified
-    assert result.margin_ratio > MARGIN_LOW_MULTIPLE
+    assert result.inequality_certified
+    assert result.operationally_acceptable
+    assert result.margin_ratio > 1e10
 
 
 def test_the_floor_is_carried_on_the_sample_that_produced_it():
@@ -136,17 +148,80 @@ def test_the_floor_is_not_a_policy_margin():
 # --- the declared margin, which may only tighten -------------------------
 
 
-def test_a_declared_margin_can_only_tighten():
+def test_a_declared_margin_changes_acceptance_not_only_the_code():
+    """The contradiction this pins: a declared margin must move a boolean.
+
+    An earlier draft put MARGIN_LOW inside the certifying set AND reported
+    a failed required_margin as MARGIN_LOW, so declaring a margin changed
+    the code and left ``certified`` true. A caller branching on the boolean
+    got the same answer whether or not its own requirement was met. The
+    three fields exist so that cannot recur.
+    """
     plant = hurwitz2()
     from lyapunov.equation import certificate_for_plant
 
     cert = certificate_for_plant(plant)
     relaxed = verdict(plant, cert, [0.8, -0.3])
     assert relaxed.code == CERTIFIED_WITH_MARGIN
+    assert (relaxed.inequality_certified, relaxed.meets_required_margin) == (True, True)
+    assert relaxed.operationally_acceptable
+
     demanding = verdict(plant, cert, [0.8, -0.3], required_margin=1e6)
     assert demanding.code == MARGIN_LOW
-    assert not demanding.meets_declared_margin
-    assert relaxed.meets_declared_margin
+    # mathematics unchanged, policy failed, acceptance withdrawn
+    assert demanding.inequality_certified
+    assert not demanding.meets_required_margin
+    assert not demanding.operationally_acceptable
+
+
+def test_the_three_fields_answer_three_different_questions():
+    """The whole truth table, because the leak was in the gaps between rows."""
+    plant = hurwitz2()
+    from lyapunov.equation import certificate_for_plant
+
+    cert = certificate_for_plant(plant)
+    indefinite = constant_plant(np.diag([-1.0, 0.5]), name="indefinite")
+    verdicts = [
+        verdict(plant, cert, [0.8, -0.3]),
+        verdict(plant, cert, [0.8, -0.3], required_margin=1e6),
+        verdict(constant_plant(_noisy(1.0, 1e-17), name="n"), I2, [1.0, 0.0]),
+        verdict(indefinite, I2, [0.0, 1.0]),
+        verdict(indefinite, I2, [1.0, 0.0]),
+        verdict(plant, cert, [0.8, -0.3], level=1e-9),
+        verdict(two_vertex_lpv(), I2, [1.0, 0.0], theta=[9.0]),
+        verdict(constant_plant(np.diag([-1.0, -1.0]), name="o"), I2, [1e200, 1e200]),
+    ]
+    table = {
+        v.code: (v.inequality_certified, v.meets_required_margin, v.operationally_acceptable)
+        for v in verdicts
+    }
+    assert table == {
+        CERTIFIED_WITH_MARGIN: (True, True, True),
+        # the mathematics held; the caller's own allowance did not
+        MARGIN_LOW: (True, False, False),
+        # the mathematics held and so did the allowance; the LEVEL did not.
+        # A code-derived inequality_certified would say False here, which
+        # reads as "the inequality failed" when nobody asked.
+        OUTSIDE_LEVEL_SET: (True, True, False),
+        NUMERICAL_INCONCLUSIVE: (False, False, False),
+        NOT_CERTIFIED: (False, False, False),
+        DECREASE_NOT_DEFINITE: (False, False, False),
+        OUTSIDE_PARAMETER_BOX: (False, False, False),
+        NUMERICAL_OVERFLOW: (False, False, False),
+    }
+    for v in verdicts:
+        assert not hasattr(v, "certified"), (
+            "a single 'certified' boolean is what leaked; it must not come back"
+        )
+
+
+def test_a_margin_under_the_floor_never_reports_a_requirement_as_met():
+    # required_margin defaults to 0.0, and a raw ``margin > 0`` comparison
+    # would call a decrease of 2e-17 on a 1.4e-14 floor "met".
+    refused = verdict(constant_plant(_noisy(1.0, 1e-17), name="n"), I2, [1.0, 0.0])
+    assert refused.margin > 0.0
+    assert refused.required_margin == 0.0
+    assert not refused.meets_required_margin
 
 
 @pytest.mark.parametrize("bad", [-1e-30, -1.0, float("nan"), float("inf"), True, "0.1"])
@@ -158,7 +233,7 @@ def test_a_margin_that_would_loosen_the_law_is_refused(bad):
 def test_a_declared_margin_never_turns_a_refusal_into_a_pass():
     plant = constant_plant(_noisy(1.0, 1e-17), name="noise")
     for margin in (0.0, 1e-30, 1e-12, 10.0):
-        assert not verdict(plant, I2, [1.0, 0.0], required_margin=margin).certified
+        assert not verdict(plant, I2, [1.0, 0.0], required_margin=margin).inequality_certified
 
 
 # --- the parameter box is a status, not an exception ---------------------
@@ -170,7 +245,7 @@ def test_theta_outside_the_declared_box_is_a_status_with_no_sample():
     assert result.code == OUTSIDE_PARAMETER_BOX
     assert result.status == "outside-box"
     assert result.sample is None
-    assert not result.certified
+    assert not result.inequality_certified
     assert result.margin == 0.0
     assert result.margin_ratio == 0.0
 
@@ -216,9 +291,9 @@ def test_every_status_has_exactly_one_bucket():
     }
 
 
-def test_certifying_statuses_are_the_two_that_mean_the_inequality_held():
-    assert CERTIFYING_STATUSES == {CERTIFIED_WITH_MARGIN, MARGIN_LOW}
-    assert all(STATUS_BUCKET[code] == "certified" for code in CERTIFYING_STATUSES)
+def test_the_held_statuses_are_the_two_that_mean_the_inequality_held():
+    assert INEQUALITY_HELD_STATUSES == {CERTIFIED_WITH_MARGIN, MARGIN_LOW}
+    assert all(STATUS_BUCKET[code] == "certified" for code in INEQUALITY_HELD_STATUSES)
 
 
 def test_host_owned_statuses_are_refused_with_the_reason_they_are_out_of_reach():
@@ -255,16 +330,17 @@ def test_a_verdict_cannot_carry_a_status_outside_the_vocabulary():
         Verdict(code="STALE_STATE", sample=sample, details="")
 
 
-def test_only_the_box_status_may_arrive_without_a_sample():
-    for code in sorted(RUNTIME_STATUSES - {OUTSIDE_PARAMETER_BOX}):
+def test_only_the_sampleless_statuses_may_arrive_without_a_sample():
+    for code in sorted(RUNTIME_STATUSES - SAMPLELESS):
         with pytest.raises(ValueError, match="must carry the sample"):
             Verdict(code=code, sample=None, details="")
-    Verdict(code=OUTSIDE_PARAMETER_BOX, sample=None, details="no sample")
+    for code in sorted(SAMPLELESS):
+        Verdict(code=code, sample=None, details="no sample")
 
 
 def test_the_bucket_is_derived_so_it_cannot_drift_from_the_code():
     sample = evaluate(hurwitz2(), I2, [1.0, 1.0])
-    for code in sorted(RUNTIME_STATUSES - {OUTSIDE_PARAMETER_BOX}):
+    for code in sorted(RUNTIME_STATUSES - SAMPLELESS):
         assert Verdict(code=code, sample=sample, details="").status == STATUS_BUCKET[code]
 
 
@@ -274,7 +350,7 @@ def test_the_bucket_is_derived_so_it_cannot_drift_from_the_code():
 def test_check_decrease_and_verdict_agree_on_a_marginal_plant():
     plant = constant_plant(_noisy(1.0, 1e-17), name="noise")
     assert not check_decrease(plant, I2).passed
-    assert not verdict(plant, I2, np.ones(2)).certified
+    assert not verdict(plant, I2, np.ones(2)).inequality_certified
 
 
 def test_check_decrease_publishes_the_resolution_it_used():
@@ -377,4 +453,131 @@ def test_a_margin_exactly_on_the_floor_is_refused_not_certified():
         I2,
         [1.0, 0.0],
     )
-    assert above.code == MARGIN_LOW
+    assert above.code == CERTIFIED_WITH_MARGIN
+    assert above.margin_ratio > 1.0
+
+
+# --- refusing rather than raising ----------------------------------------
+
+
+def test_overflow_in_forming_the_decrease_form_is_a_status():
+    from lyapunov.linalg import NumericalOverflow
+
+    plant = constant_plant(np.diag([-1e200, -1e200]), name="overflow")
+    cert = quadratic(np.eye(2) * 1e200, name="huge")
+    result = verdict(plant, cert, [1.0, 1.0])
+    assert result.code == NUMERICAL_OVERFLOW
+    assert result.sample is None
+    assert not result.inequality_certified
+    # evaluate() is the lower-level call and still raises: its caller asked
+    # for the numbers, not for a classification.
+    with pytest.raises(NumericalOverflow, match="not finite"):
+        evaluate(plant, cert, [1.0, 1.0])
+    # and a check reports it as a failed check, so a vertex sweep survives
+    assert not check_decrease(plant, cert).passed
+
+
+def test_an_overflowing_x_cannot_certify_or_escape_a_violation():
+    """The escape this closes.
+
+    At ||x|| ~ 1e160 both V and x^T M x reach infinity. The scalar failure
+    test compares against ``resolution * (x^T x)``, which is infinite too,
+    so it was vacuous: a decreasing direction read as CERTIFIED_WITH_MARGIN
+    with V = inf, and a genuinely violating one read as
+    DECREASE_NOT_DEFINITE rather than as a violation.
+    """
+    decreasing = constant_plant(np.diag([-1.0, -1.0]), name="stable")
+    violating = constant_plant(np.diag([-1.0, 0.5]), name="unstable-in-x2")
+    for plant, x in ((decreasing, [1e200, 1e200]), (violating, [0.0, 1e200])):
+        result = verdict(plant, I2, x)
+        assert result.code == NUMERICAL_OVERFLOW, plant.name
+        assert result.sample is None
+        assert not result.operationally_acceptable
+    # below the overflow the same directions classify normally
+    assert verdict(decreasing, I2, [1e100, 1e100]).code == CERTIFIED_WITH_MARGIN
+    assert verdict(violating, I2, [0.0, 1e100]).code == NOT_CERTIFIED
+
+
+def test_a_non_finite_input_is_still_the_caller_s_error():
+    # NumericalOverflow means the arithmetic ran out although the inputs
+    # were finite. A non-finite input is a different thing and still raises.
+    with pytest.raises(ValueError, match="must be finite"):
+        verdict(constant_plant([[-1.0, np.inf], [0.0, -1.0]], name="bad"), I2, [1.0, 1.0])
+    with pytest.raises(ValueError, match="x must be finite"):
+        verdict(constant_plant(np.diag([-1.0, -1.0]), name="ok"), I2, [1.0, np.nan])
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -float("inf"), "0.5", True])
+def test_a_level_that_would_disable_the_gate_is_refused(bad):
+    # level=nan made ``sample.value > level`` false for every sample, so the
+    # level gate silently vanished and the verdict came back certified.
+    plant = constant_plant(np.diag([-1.0, -1.0]), name="d")
+    with pytest.raises(ValueError, match="level must be"):
+        verdict(plant, I2, [1.0, 1.0], level=bad)
+    # a real level still excludes, and None still means no level
+    assert verdict(plant, I2, [1.0, 1.0], level=1.0).code == OUTSIDE_LEVEL_SET
+    assert verdict(plant, I2, [1.0, 1.0], level=None).code == CERTIFIED_WITH_MARGIN
+
+
+# --- the factor is a knob that may only tighten --------------------------
+
+
+@pytest.mark.parametrize("bad", [0.999, 0.0, -1.0, float("nan"), float("inf"), True, "8"])
+def test_the_resolution_factor_may_only_tighten(bad):
+    with pytest.raises(ValueError, match="factor must be"):
+        decrease_resolution(np.eye(2), np.eye(2), factor=bad)
+
+
+def test_the_shipped_factor_adds_no_generic_headroom():
+    from lyapunov.constitution import DECREASE_RESOLUTION_FACTOR
+
+    assert DECREASE_RESOLUTION_FACTOR == 1.0
+    A, P = np.diag([-1.0, -2.0]), np.eye(2)
+    assert decrease_resolution(A, P, factor=1.0) == decrease_resolution(A, P)
+    assert decrease_resolution(A, P, factor=4.0) == pytest.approx(
+        4.0 * decrease_resolution(A, P)
+    )
+
+
+def test_the_floor_grows_with_the_dimension_rather_than_with_a_flat_factor():
+    # The old formation term was O(n) under a flat multiplier of 8, which
+    # crossed the derived O(n^2) worst case at n = 16 and sat below it
+    # after that. verdict has no dimension cap, so the crossing was real.
+    previous = 0.0
+    for n in (2, 4, 8, 16, 32):
+        current = decrease_resolution(np.eye(n), np.eye(n))
+        assert current > previous
+        previous = current
+    small = decrease_resolution(np.eye(2), np.eye(2))
+    large = decrease_resolution(np.eye(32), np.eye(32))
+    assert large / small > 32.0, "the floor must grow faster than linearly in n"
+
+
+def test_the_bound_says_nothing_once_the_dimension_exhausts_float64():
+    from lyapunov.equation import _gamma
+
+    u = 0.5 * float(np.finfo(float).eps)
+    assert _gamma(4.0, u) == pytest.approx(4.0 * u, rel=1e-9)
+    assert _gamma(1.0 / u, u) == float("inf")
+    assert _gamma(1e30, u) == float("inf")
+
+
+def test_decrease_matrix_itself_refuses_a_form_that_left_float64():
+    """The guard in ``decrease_matrix``, pinned where it is load bearing.
+
+    ``verdict`` would reach NUMERICAL_OVERFLOW anyway, because the scalar
+    check downstream catches the infinities too. But ``decrease_matrix`` is
+    a frozen public name that ``check_equation_residual`` and
+    ``check_spectrum_agrees_with_certificate`` call directly, and they get
+    a matrix of infinities rather than a refusal if it does not check.
+    """
+    from lyapunov.linalg import NumericalOverflow
+
+    huge = np.diag([1e200, 1e200])
+    for time in ("continuous", "discrete"):
+        with pytest.raises(NumericalOverflow, match="decrease form is not finite"):
+            decrease_matrix(huge, np.eye(2) * 1e200, time=time)
+    # and a finite result is returned unchanged
+    assert np.allclose(
+        decrease_matrix(np.diag([-1.0, -2.0]), np.eye(2)), np.diag([-2.0, -4.0])
+    )

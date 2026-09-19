@@ -5,6 +5,11 @@ edition = "2021"
 license = "MIT"
 description = "Exact i64 twins of V-push, discrete Lyapunov decrease, a Jacobi step, and a sampled developable defect. Not an SP1 dependency."
 publish = false
+# src/bin/differential.rs is a second binary, so a bare `cargo run` stopped
+# resolving one -- which broke the `guest` CI step and the command HANDOFF
+# tells a human to type. Naming the default keeps both working, and
+# tests/test_registry_coherence.py holds the manifest to it.
+default-run = "discrete-morphisms-v1"
 
 [[bin]]
 name = "discrete-morphisms-v1"

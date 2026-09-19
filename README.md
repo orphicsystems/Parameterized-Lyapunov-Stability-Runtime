@@ -62,20 +62,29 @@ certificate. Trajectory finite differences of V are not a certificate.
 | code | meaning |
 | --- | --- |
 | `CERTIFIED_WITH_MARGIN` | negative definite here, resolvably, with room |
-| `MARGIN_LOW` | negative definite, but close to the arithmetic's floor or short of a declared margin |
+| `MARGIN_LOW` | negative definite, but short of the margin the caller declared |
 | `NOT_CERTIFIED` | `V` resolvably does not decrease at this sample |
 | `DECREASE_NOT_DEFINITE` | the form is not negative definite, yet this sample decreases |
 | `NUMERICAL_INCONCLUSIVE` | the decrease is smaller than the float64 error in computing it |
+| `NUMERICAL_OVERFLOW` | the arithmetic left float64 although every input was finite |
 | `OUTSIDE_PARAMETER_BOX` | `theta` or `theta_dot` is outside the declared box; no sample is produced |
 | `OUTSIDE_LEVEL_SET` | `V(x)` exceeds a declared level |
 | `CERTIFICATE_NOT_POSITIVE` | `P` is not positive definite here |
 
 `NUMERICAL_INCONCLUSIVE` exists because certifying on the sign of
 `max eig(M)` alone certifies rounding: a decrease of `-2e-14` and one of
-`-2` read the same to a sign test. The floor is the arithmetic's own,
-scaled by `A` and `P`, so the same plant in millimetres and in metres gets
-the same answer. It is not a safety margin; a caller declares one with
+`-2` read the same to a sign test. The floor is derived operation by
+operation -- Higham's product bound, Weyl, the LAPACK backward error -- and
+scales with `A`, `P` and `n`, so the same plant in millimetres and in metres
+gets the same answer. It is not a safety margin; a caller declares one with
 `required_margin`, and a declared margin may only tighten.
+
+There is no single `certified` boolean, because three questions were hiding
+inside one. `inequality_certified` is the mathematics, `meets_required_margin`
+is the caller's policy, and `operationally_acceptable` is the one status a
+monitor may treat as quiet. A sample outside its declared level set
+satisfies the first two and not the third, which is the row that makes the
+separation worth having.
 
 A deployed monitor also needs `MODEL_MISMATCH`, `STALE_STATE`,
 `INVALID_SENSOR_DATA`, `CERTIFICATE_EXPIRED` and `RUNTIME_FAULT`. Each

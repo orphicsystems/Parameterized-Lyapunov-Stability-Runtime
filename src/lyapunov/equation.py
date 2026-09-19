@@ -13,7 +13,13 @@ from .constitution import (
     RESIDUAL_CAP_RELATIVE,
     RESIDUAL_FLOOR_RELATIVE,
 )
-from .linalg import Array, as_square, require_spd, require_symmetric
+from .linalg import (
+    Array,
+    as_square,
+    require_finite_result,
+    require_spd,
+    require_symmetric,
+)
 from .plants import LinearPlant
 
 
@@ -85,16 +91,34 @@ def decrease_matrix(
     if A_mat.shape != P_mat.shape:
         raise ValueError("A and P must have the same shape")
     if time == "continuous":
-        form = A_mat.T @ P_mat + P_mat @ A_mat
+        with np.errstate(over="ignore", invalid="ignore"):
+            form = A_mat.T @ P_mat + P_mat @ A_mat
         if P_rate is not None:
             form = form + require_symmetric(P_rate, "P_rate")
-        return 0.5 * (form + form.T)
+        # A and P are finite by construction above, so a non-finite form is
+        # the arithmetic running out, not a bad input. Saying which is what
+        # lets the runtime report a status instead of raising into a
+        # monitor loop.
+        return require_finite_result(0.5 * (form + form.T), "the decrease form")
     if time == "discrete":
         if P_rate is not None:
             raise ValueError("discrete certificates do not take a parameter rate")
-        form = A_mat.T @ P_mat @ A_mat - P_mat
-        return 0.5 * (form + form.T)
+        with np.errstate(over="ignore", invalid="ignore"):
+            form = A_mat.T @ P_mat @ A_mat - P_mat
+        return require_finite_result(0.5 * (form + form.T), "the decrease form")
     raise ValueError("time must be 'continuous' or 'discrete'")
+
+
+def _gamma(k: float, u: float) -> float:
+    """Higham's ``gamma_k = k*u / (1 - k*u)``, the k-rounding growth factor.
+
+    Returns infinity once ``k*u >= 1``, where the bound stops saying
+    anything: at that dimension float64 has no accuracy left to bound.
+    """
+    denominator = 1.0 - k * u
+    if denominator <= 0.0:
+        return float("inf")
+    return k * u / denominator
 
 
 def decrease_resolution(
@@ -104,6 +128,7 @@ def decrease_resolution(
     time: str = "continuous",
     P_rate: ArrayLike | None = None,
     form: ArrayLike | None = None,
+    factor: float | None = None,
 ) -> float:
     """Worst-case float64 noise on ``max eig`` of the decrease form.
 
@@ -113,17 +138,54 @@ def decrease_resolution(
     forming ``M``, and the answer that comes back is not a decrease, it is
     rounding. This returns the size below which that is the case.
 
-    Three terms, each a standard bound rather than a tuning choice:
+    The bound is derived operation by operation rather than estimated and
+    padded. Write ``u = eps/2`` for the unit roundoff and
+    ``gamma_k = k*u/(1 - k*u)``.
 
-    * forming the products. Each entry of ``A^T P`` is a sum of ``n``
-      products, so it carries at most ``n * eps * max|A| * max|P|``
-      (Higham, *Accuracy and Stability of Numerical Algorithms*, 3.5).
-      Continuous time adds two such products and the rate term; discrete
-      time chains two, which squares the ``n`` and the ``max|A|``.
-    * Weyl's inequality, so a perturbation ``E`` moves an eigenvalue by at
-      most ``||E||_2``, bounded here by ``n * max|E|``.
-    * the symmetric eigensolver's own backward error, of order
-      ``eps * ||M||_2``.
+    *Forming the matrix.* For a product with inner dimension ``n``,
+    ``|fl(AB) - AB| <= gamma_n |A||B|`` elementwise (Higham, *Accuracy and
+    Stability of Numerical Algorithms*, 2nd ed., Thm 3.5), and
+    ``(|A||B|)_ij <= n * max|A| * max|B|``. Continuous time forms two such
+    products and adds them; discrete time chains two, which squares both
+    the ``n`` and the ``max|A|``. The additions, the subtraction of ``P``
+    and the symmetrising ``0.5*(F + F^T)`` are three further roundings on
+    quantities already bounded, so ``gamma_{n+3}`` absorbs them; the halving
+    is exact. The parameter rate is added, not multiplied, so it
+    contributes only its own rounding, ``u * max|Pdot|``.
+
+        continuous:  |E|_max <= 2 * gamma_{n+3} * n * a * p     + u * r
+        discrete:    |E|_max <= 2 * gamma_{n+3} * n^2 * a^2 * p + u * p
+
+    *Reaching the eigenvalue.* By Weyl, a symmetric perturbation moves an
+    eigenvalue by at most ``||E||_2``, and ``||E||_2 <= n * max|E|`` for an
+    ``n x n`` matrix. The symmetric eigensolver then contributes its own
+    backward error, ``||E_alg||_2 <= p(n) * u * ||M||_2``, where LAPACK
+    guarantees only that ``p(n)`` is "a modestly growing function of n".
+    That is the single quantity here with no closed form, so it is the
+    single place the bound is deliberately generous: ``p(n) = n^2``, with
+    ``||M||_2 <= n * max|M|``.
+
+        resolution = factor * ( n * |E|_max + n^3 * u * max|M| )
+
+    An earlier version used ``2 * n * eps * a * p`` for the formation term
+    with a flat multiplier of 8. That is ``O(n)`` where the bound above is
+    ``O(n^2)``, so the multiplier was hiding an order in the dimension
+    rather than buying headroom: the two cross at ``n = 16`` and beyond it
+    the old floor sat below the worst case it claimed to bound. There is no
+    dimension cap on ``verdict``.
+
+    ``factor`` is a global multiplier on the finished bound, and it ships
+    at 1.0: there is no generic headroom, because the conservatism now
+    lives in ``p(n)`` where the uncertainty is. It was 8.0 over a weaker
+    bound, which multiplied the derived formation term -- the term that
+    dominates -- in order to cover uncertainty in the eigensolver term,
+    which at ``n = 2`` contributes about one part in 1e15 of the total.
+    ``tools/resolution_sensitivity.py`` measures the cost of each choice
+    against exact rational arithmetic: over 2000 boundary draws no factor,
+    1.0 included, certified a decrease that exact ``LDL^T`` denies, while
+    raising it from 1 to 8 refused 28% more decreases that are real.
+
+    It may only make the floor stricter, so it is refused below 1.0.
 
     The whole thing scales with the problem, which is the point: the same
     plant written in millimetres and in metres gets the same verdict, and a
@@ -136,27 +198,37 @@ def decrease_resolution(
     P_mat = require_symmetric(P, "P")
     if A_mat.shape != P_mat.shape:
         raise ValueError("A and P must have the same shape")
+    if factor is None:
+        factor = DECREASE_RESOLUTION_FACTOR
+    elif not isinstance(factor, (int, float)) or isinstance(factor, bool):
+        raise ValueError(f"factor must be a real number; got {type(factor).__name__}")
+    else:
+        factor = float(factor)
+        if not np.isfinite(factor) or factor < 1.0:
+            raise ValueError(
+                f"factor must be finite and at least 1.0; got {factor!r}. "
+                "The derived bound is already the worst case, so a smaller "
+                "multiplier would claim an accuracy nothing establishes"
+            )
     n = float(A_mat.shape[0])
-    eps = float(np.finfo(float).eps)
+    u = 0.5 * float(np.finfo(float).eps)
     a = float(np.max(np.abs(A_mat)))
     p = float(np.max(np.abs(P_mat)))
+    growth = _gamma(n + 3.0, u)
     if time == "continuous":
-        formation = 2.0 * n * eps * a * p
+        formation = 2.0 * growth * n * a * p
         if P_rate is not None:
-            formation += eps * float(np.max(np.abs(np.asarray(P_rate, dtype=float))))
+            formation += u * float(np.max(np.abs(np.asarray(P_rate, dtype=float))))
     elif time == "discrete":
-        # A^T P A is two chained products: the inner one has magnitude at
-        # most n * a * p and error n * eps * a * p, and the outer one both
-        # inherits that and adds its own. The subtraction of P is exact to
-        # one rounding.
-        formation = 2.0 * n * n * eps * a * a * p + eps * p
+        formation = 2.0 * growth * n * n * a * a * p + u * p
     else:
         raise ValueError("time must be 'continuous' or 'discrete'")
     if form is None:
         form = decrease_matrix(A_mat, P_mat, time=time, P_rate=P_rate)
     form_mat = np.asarray(form, dtype=float)
-    spread = n * formation + eps * n * float(np.max(np.abs(form_mat)))
-    return DECREASE_RESOLUTION_FACTOR * spread
+    # p(n) = n^2 for the eigensolver, and ||M||_2 <= n * max|M|.
+    eigensolver = n * n * n * u * float(np.max(np.abs(form_mat)))
+    return factor * (n * formation + eigensolver)
 
 
 def solve_lyapunov(

@@ -63,28 +63,116 @@ In development. `results/cross_reference.json` records
 `confirmed_out_of_development: false`. Do not treat a green pytest
   or a written results file as a release.
 
-Current instrument state: 219 Python tests, 16 Rust tests, 60/60
-mutations caught, 8 metamorphic properties clean, 99.15% branch coverage.
+Current instrument state: 285 Python tests, 16 Rust tests, 74/74
+mutations caught, 9 metamorphic properties clean, 99.19% branch coverage,
+and the resolution bound priced against exact rational arithmetic.
+
+Maturity is reported on four axes in every companion record rather than as
+one boolean, because `confirmed_out_of_development: false` reads as though
+greener tests are the only thing missing:
+
+    kernel_api               changing
+    numerical_validation     passed
+    physical_validation      not_started
+    deployment_authorization prohibited
+
+`deployment_authorization` is a prohibition, not a report:
+`as_companion_record` refuses any record that sets it otherwise.
+
+## Defects found and fixed after review
+
+Recorded because four of them are the same class -- a constant with units
+applied to a quantity whose units the package does not know -- and that
+class is the one worth recognising on sight.
+
+- **The parameter box widened itself by an absolute `1e-15`**, on both
+  `theta` and `theta_dot`. At bounds near 1e5 that slack is 1e-20 relative
+  and never fires, so a value one ULP over a declared maximum is refused;
+  at bounds near 1e-9 it is 1e-6 relative, so a `theta` a part in a million
+  outside the declared domain is admitted. The box is now the exact closed
+  interval `theta_min <= theta <= theta_max`. A host that needs room for
+  measurement uncertainty declares a guard band that narrows the usable
+  box. This is the same defect as certifying on the sign of `max eig(M)`.
+- **`MARGIN_LOW` leaked the separation it was meant to keep.** It sat
+  inside the certifying set while also being what a failed `required_margin`
+  produced, so declaring a margin changed the code and left `certified`
+  true: the declared margin tightened nothing a caller would branch on.
+  There is no `certified` boolean now. `inequality_certified` is the
+  mathematics, `meets_required_margin` the caller's policy, and
+  `operationally_acceptable` the one quiet status. `OUTSIDE_LEVEL_SET` is
+  the row that proves the split earns its keep: the inequality held, the
+  margin cleared, and the sample is still not acceptable.
+- **`MARGIN_LOW_MULTIPLE = 16.0` decided a public status with no
+  mathematical content.** Removed. `margin_ratio` is reported and the
+  consumer interprets it; `MARGIN_LOW` fires only against a declared margin.
+- **The resolution bound's formation term was `O(n)` where the derivation
+  gives `O(n^2)`**, hidden under a flat `DECREASE_RESOLUTION_FACTOR = 8.0`.
+  The two cross at `n = 16`, and `verdict` has no dimension cap, so beyond
+  that the floor sat below the worst case it claimed to bound. The bound is
+  now derived operation by operation with `gamma_k = k*u/(1-k*u)`, the
+  generosity that remains sits in the eigensolver polynomial `p(n) = n^2`
+  where the uncertainty actually is, and the factor ships at 1.0.
+- **An overflowing `x` escaped the violation check.** At `||x|| ~ 1e160`
+  both `V` and `x^T M x` reach infinity, and the scalar failure test
+  compares against `resolution * (x^T x)`, which is infinite too. A
+  decreasing direction read as `CERTIFIED_WITH_MARGIN` with `V = inf`; a
+  genuinely violating one read as `DECREASE_NOT_DEFINITE`. Overflow in
+  forming `M` separately raised `ValueError: matrix must be finite` out of
+  `verdict` -- an uncaught exception in a monitor loop. Both are now
+  `NUMERICAL_OVERFLOW`, told apart from a caller's non-finite input by a
+  named `lyapunov.linalg.NumericalOverflow`.
+- **`level=nan` silently disabled the level gate**, because
+  `sample.value > nan` is false for every sample. The easiest
+  kwarg-that-changes-the-law to reach by accident from an unparsed
+  configuration field. A level must now be real and finite; `None` is how a
+  caller says there is none.
+- **`cargo run --locked` stopped resolving a binary** when
+  `src/bin/differential.rs` was added, breaking the `guest` CI step and the
+  command this file tells a human to type. CI last ran on `main` before
+  that commit, so nothing went red. Fixed with `default-run`, and
+  `test_the_guest_manifest_names_a_default_binary` now reads the manifest.
+
+## Not done, and why
+
+- **No physical validation.** Nothing here has been connected to a plant.
+  The next milestone is a shadow-mode benchtop servo -- identify `A(theta)`
+  from one dataset, freeze the model and certificate, validate on held-out
+  trajectories, run the runtime without control authority, and compare the
+  predicted `x^T M x` against measured changes in `V`. Not numerical
+  differentiation of noisy `V` without a declared filtering and uncertainty
+  procedure. The host composes `STALE_STATE` and `MODEL_MISMATCH` from what
+  that produces.
+- **No ISS / disturbance term.** `xdot = A(theta) x + E w` belongs after
+  that experiment, because the measured model residual is what says which
+  disturbance model is needed. Implementing it first would be respectable
+  mathematics and empirically ungrounded.
+- **No two-tier evaluator.** The floor still refuses about half the real
+  decreases that land at the boundary. The general remedy is a stronger
+  arithmetic backend for borderline cases, not a special case for any
+  particular matrix.
 
 ## Open decisions, blocking a v0.1 tag
 
 Two, both the owner's to make. Neither is a code change.
 
-1. Are the refuse codes in v0.1 or v0.2? `claim-codes-v1`,
-   `companion-record-v1` and now `runtime-status-v1` are all public
-   surface that consumers pin. A tag that ships the evaluator without them
-   ships a surface that has to break to add them.
-2. Does `confirmed_out_of_development` flip? `docs/DEVELOPMENT.md` lists
-   what that requires; every technical item on that list is now met, so
-   what remains is the recorded decision that no further first-release
-   identity will change.
+Settled: the refuse and status vocabularies ship **in** v0.1.
+`claim-codes-v1`, `companion-record-v1` and `runtime-status-v1` are all
+surface a consumer pins, and adding them after the first tag would be an
+avoidable breaking change.
 
-Out of scope until those are answered, and noted so they are not
-mistaken for oversights: an ISS / disturbance-aware decrease
-(`xdot = A(theta) x + E w`) is new certificate mathematics, not a status
-or a tolerance, and belongs after the freeze rather than inside it. An
-immutable certificate artifact and an offline/online split are host
-concerns that the companion record already gives a place to attach to.
+Still open, and the reason `kernel_api` reads `changing`:
+
+1. Is the `Verdict` surface settled? It moved twice this cycle -- once to
+   add the status codes, once to split `certified` into three fields. It
+   should sit unchanged through at least one consumer before it is called
+   frozen.
+2. Does `confirmed_out_of_development` flip? Not yet. The four maturity
+   axes are the better question, and `physical_validation: not_started` is
+   the one that has not moved. Before the flip: the boxes are scale-correct
+   (done), `certified` versus `required_margin` is settled (done), the
+   factor policy is documented and measured (done), the branch is
+   fast-forwarded to `main`, and every generated artifact is regenerated
+   from `main`.
 
 ## Not delivered
 

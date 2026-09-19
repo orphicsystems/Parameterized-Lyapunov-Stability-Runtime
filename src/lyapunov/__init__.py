@@ -12,6 +12,7 @@ from .certificates import (
     quadratic,
 )
 from .charts import LinearChart, push_certificate, push_plant
+from .linalg import NumericalOverflow
 from .claims import (
     CHART_INVARIANCE,
     CHART_PUSH_REFUSED,
@@ -36,7 +37,6 @@ from .checks import (
 )
 from .constitution import (
     DECREASE_RESOLUTION_FACTOR,
-    MARGIN_LOW_MULTIPLE,
     MAX_KRONECKER_DIM,
     MIN_DECREASE_MARGIN,
     SYMMETRY_ATOL,
@@ -56,6 +56,7 @@ from .plants import (
 )
 from .record import (
     COMPANION_RECORD_VERSION,
+    MATURITY,
     as_companion_record,
     record_digest,
     verify_record,
@@ -64,12 +65,13 @@ from .reference_plants import door_closer_lpv, reference_catalogue
 from .statuses import (
     CERTIFICATE_NOT_POSITIVE,
     CERTIFIED_WITH_MARGIN,
-    CERTIFYING_STATUSES,
     DECREASE_NOT_DEFINITE,
     HOST_OWNED_STATUSES,
+    INEQUALITY_HELD_STATUSES,
     MARGIN_LOW,
     NOT_CERTIFIED,
     NUMERICAL_INCONCLUSIVE,
+    NUMERICAL_OVERFLOW,
     OUTSIDE_LEVEL_SET,
     OUTSIDE_PARAMETER_BOX,
     RUNTIME_STATUS_VERSION,
@@ -95,7 +97,6 @@ __all__ = [
     "AffinePlant",
     "CERTIFICATE_NOT_POSITIVE",
     "CERTIFIED_WITH_MARGIN",
-    "CERTIFYING_STATUSES",
     "CHART_INVARIANCE",
     "CHART_PUSH_REFUSED",
     "CLAIM_CODES",
@@ -114,14 +115,17 @@ __all__ = [
     "GuestRefuse",
     "GuestStatement",
     "HOST_OWNED_STATUSES",
+    "INEQUALITY_HELD_STATUSES",
     "LinearChart",
     "LinearPlant",
     "MARGIN_LOW",
-    "MARGIN_LOW_MULTIPLE",
+    "MATURITY",
     "MAX_KRONECKER_DIM",
     "MIN_DECREASE_MARGIN",
     "NOT_CERTIFIED",
     "NUMERICAL_INCONCLUSIVE",
+    "NUMERICAL_OVERFLOW",
+    "NumericalOverflow",
     "OUTSIDE_LEVEL_SET",
     "OUTSIDE_PARAMETER_BOX",
     "QuadraticCertificate",

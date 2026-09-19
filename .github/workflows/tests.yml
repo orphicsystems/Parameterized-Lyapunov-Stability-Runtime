@@ -53,6 +53,13 @@ jobs:
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
         run: uv run --python ${{ matrix.python }} python tools/property_sweep.py --draws 2000
 
+      # The one constant in the resolution bound that is not derived, priced
+      # against exact rational arithmetic. Fails only on a false
+      # certification, which is the direction that matters.
+      - name: Resolution factor sensitivity
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        run: uv run --python ${{ matrix.python }} python tools/resolution_sensitivity.py --draws 600
+
       # Nearly every uncovered line in this package used to be a `raise`, so
       # the paths that carry the product were the least exercised code in it.
       # The floor is a ratchet: raise it, never lower it.

@@ -1,0 +1,128 @@
+{
+  "record_schema": "companion-record-v1",
+  "record_kind": "resolution-sensitivity",
+  "claim_scope": "computational-integrity-only",
+  "may_authorize": false,
+  "status": "in-development",
+  "seed": 20260919,
+  "draws_per_population": 2000,
+  "dimensions": [
+    2,
+    3,
+    4,
+    6,
+    8
+  ],
+  "shipped_factor": 1.0,
+  "ground_truth": "exact rational LDL^T on A^T P + P A",
+  "rows": [
+    {
+      "population": "boundary",
+      "factor": 1.0,
+      "draws": 2000,
+      "truly_negative": 1000,
+      "false_certify": 0,
+      "over_refuse": 520,
+      "over_refuse_rate": 0.52,
+      "tightest_certified_ratio": 1.0052
+    },
+    {
+      "population": "boundary",
+      "factor": 2.0,
+      "draws": 2000,
+      "truly_negative": 1000,
+      "false_certify": 0,
+      "over_refuse": 612,
+      "over_refuse_rate": 0.612,
+      "tightest_certified_ratio": 2.0361
+    },
+    {
+      "population": "boundary",
+      "factor": 4.0,
+      "draws": 2000,
+      "truly_negative": 1000,
+      "false_certify": 0,
+      "over_refuse": 711,
+      "over_refuse_rate": 0.711,
+      "tightest_certified_ratio": 4.0373
+    },
+    {
+      "population": "boundary",
+      "factor": 8.0,
+      "draws": 2000,
+      "truly_negative": 1000,
+      "false_certify": 0,
+      "over_refuse": 813,
+      "over_refuse_rate": 0.813,
+      "tightest_certified_ratio": 8.0931
+    },
+    {
+      "population": "boundary",
+      "factor": 16.0,
+      "draws": 2000,
+      "truly_negative": 1000,
+      "false_certify": 0,
+      "over_refuse": 897,
+      "over_refuse_rate": 0.897,
+      "tightest_certified_ratio": 16.0023
+    },
+    {
+      "population": "ordinary",
+      "factor": 1.0,
+      "draws": 2000,
+      "truly_negative": 2000,
+      "false_certify": 0,
+      "over_refuse": 0,
+      "over_refuse_rate": 0.0,
+      "tightest_certified_ratio": 21939222947.7283
+    },
+    {
+      "population": "ordinary",
+      "factor": 2.0,
+      "draws": 2000,
+      "truly_negative": 2000,
+      "false_certify": 0,
+      "over_refuse": 0,
+      "over_refuse_rate": 0.0,
+      "tightest_certified_ratio": 21939222947.7283
+    },
+    {
+      "population": "ordinary",
+      "factor": 4.0,
+      "draws": 2000,
+      "truly_negative": 2000,
+      "false_certify": 0,
+      "over_refuse": 0,
+      "over_refuse_rate": 0.0,
+      "tightest_certified_ratio": 21939222947.7283
+    },
+    {
+      "population": "ordinary",
+      "factor": 8.0,
+      "draws": 2000,
+      "truly_negative": 2000,
+      "false_certify": 0,
+      "over_refuse": 0,
+      "over_refuse_rate": 0.0,
+      "tightest_certified_ratio": 21939222947.7283
+    },
+    {
+      "population": "ordinary",
+      "factor": 16.0,
+      "draws": 2000,
+      "truly_negative": 2000,
+      "false_certify": 0,
+      "over_refuse": 0,
+      "over_refuse_rate": 0.0,
+      "tightest_certified_ratio": 21939222947.7283
+    }
+  ],
+  "confirmed_out_of_development": false,
+  "maturity": {
+    "kernel_api": "changing",
+    "numerical_validation": "passed",
+    "physical_validation": "not_started",
+    "deployment_authorization": "prohibited"
+  },
+  "record_digest": "6fb8a71691cd563acaf15d9fe61768446aff5d42fa33c35690bb4cf58b15d00d"
+}

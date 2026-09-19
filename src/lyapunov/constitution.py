@@ -26,24 +26,34 @@ RESIDUAL_BACKWARD_FACTOR = 64.0
 # matrix that floating-point arithmetic built, so it carries the rounding
 # error of that construction. Below that error the SIGN of the eigenvalue
 # is not information, and logic that reads only the sign certifies noise:
-# A = [[-1e-14, 1], [-1, -1e-14]] * s with P = I is certified at s = 1e0,
+# A = [[-1e-14, 1], [-1, -1e-14]] * s with P = I was certified at s = 1e0,
 # 1e3 and 1e6 alike, with |max eig(M)| a constant 45 times the noise of
 # forming M -- the same 45 at every scale, because nothing in the logic
-# knows what scale it is working at.
+# knew what scale it was working at.
 #
-# This factor is NOT a policy margin and does not say how much decrease is
+# The floor is NOT a policy margin and does not say how much decrease is
 # enough. It is the float64 meaning of "distinguishable from zero at this
 # scale", in the same sense that the rank test in charts.py is the float64
-# meaning of singular rather than a condition-number cap. MIN_DECREASE_MARGIN
-# stays 0.0: a caller who wants a physical allowance declares one, and a
-# declared allowance may only tighten.
+# meaning of singular rather than a condition-number cap.
+# MIN_DECREASE_MARGIN stays 0.0: a caller who wants a physical allowance
+# declares one, and a declared allowance may only tighten.
 #
-# It multiplies a bound that is already worst case (Higham's product bound,
-# then Weyl), and buys headroom for the symmetric eigensolver's own constant.
-DECREASE_RESOLUTION_FACTOR = 8.0
+# This multiplier ships at 1.0, which is the honest value: the bound in
+# equation.decrease_resolution is derived operation by operation from
+# Higham's product bound, Weyl's inequality and the LAPACK backward error,
+# so there is nothing left for a generic multiplier to cover. It was 8.0
+# over a weaker, O(n) formation term -- a flat factor standing in for an
+# order in the dimension, which crossed the true worst case at n = 16 and
+# sat below it thereafter. What genuinely is not derivable, the
+# eigensolver's polynomial p(n), is now generous inside the bound itself.
+# tools/resolution_sensitivity.py measures every choice against exact
+# rational arithmetic; the pin is results/resolution_sensitivity.md.
+DECREASE_RESOLUTION_FACTOR = 1.0
 
-# Where "negative, but only just" ends, in multiples of that resolution.
-# Both sides of this line satisfy the certificate inequality; the line
-# decides which of two runtime statuses is emitted, so it is declared here
-# rather than chosen at a call site.
-MARGIN_LOW_MULTIPLE = 16.0
+# There is deliberately no global "low margin" multiple here. An earlier
+# draft had MARGIN_LOW_MULTIPLE = 16.0 deciding when a resolvable decrease
+# was reported as MARGIN_LOW, which made a public status depend on a number
+# with no mathematical content: changing 16 to 10 would have moved the
+# status without moving any conclusion. ``Verdict.margin_ratio`` reports the
+# margin in multiples of the resolution and consumers interpret it.
+# MARGIN_LOW now fires only against a margin the caller actually declared.

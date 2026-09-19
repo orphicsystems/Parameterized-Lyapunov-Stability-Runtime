@@ -19,7 +19,8 @@ CLF synthesizer.
 - Runtime evaluation of V and the decrease form at `(x, theta, theta_dot)`,
   reported as a `runtime-status-v1` code with the float64 resolution of the
   decrease attached. See [RUNTIME-STATUS-v1.md](RUNTIME-STATUS-v1.md).
-- Vertex checks on a declared parameter box.
+- Vertex checks on a declared parameter box, which is an exact closed
+  interval with no tolerance added on either side.
 - Chart invariance of the scalar V and the scalar decrease.
 
 ## Out of scope until implemented and tested

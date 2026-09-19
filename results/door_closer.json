@@ -85,5 +85,11 @@
   },
   "notes": "A is declared by hand, never formed from geometry or an IFC entity. The claim is the code above and nothing larger: it says a common quadratic holds at the declared corners of a declared box. It is not a disposition, not a fitness for any purpose, and not a statement about a door.",
   "confirmed_out_of_development": false,
-  "record_digest": "12f8e343f2d99cea4c3d26886509d61a5dbf6c6d0b9bb8486532d378d10fb155"
+  "maturity": {
+    "kernel_api": "changing",
+    "numerical_validation": "passed",
+    "physical_validation": "not_started",
+    "deployment_authorization": "prohibited"
+  },
+  "record_digest": "b6715912fb96b76c125c35b76c057f46929246f4a40853e533a1c2e7fc5de48c"
 }

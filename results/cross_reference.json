@@ -5,7 +5,7 @@
   "may_authorize": false,
   "status": "in-development",
   "confirmed_out_of_development": false,
-  "generated_at": "2026-09-19T20:58:29Z",
+  "generated_at": "2026-09-19T21:44:42Z",
   "jspt_pin": {
     "repo": "giasonpooni/Jacobian-Sensitivity-Propagation-Testbed",
     "sha": "b957f701d8e20ddd9c756437c9d9208ab7d36f90"
@@ -82,5 +82,11 @@
       }
     }
   ],
-  "record_digest": "f54be60a7f8c3874c074effe32cfd5c2381993f5ee0b749983685ecd9a903476"
+  "maturity": {
+    "kernel_api": "changing",
+    "numerical_validation": "passed",
+    "physical_validation": "not_started",
+    "deployment_authorization": "prohibited"
+  },
+  "record_digest": "9c492c6e295eac3c90252d1f84a682aefd4818121cbcd5389db3376299446d30"
 }

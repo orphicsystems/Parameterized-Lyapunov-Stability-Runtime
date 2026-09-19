@@ -29,7 +29,12 @@ Until that decision exists, treat every PASS as a development sample.
   negative semidefinite one is not a certificate anywhere, the origin
   included.
 - Tolerances may only tighten a test. A negative `atol` is refused, and so
-  is a negative `required_margin`.
+  are a negative `required_margin`, a resolution `factor` below 1.0, and a
+  `level` that is not finite.
+- A declared parameter box is an exact closed interval. No slack is added
+  at any scale, for `theta` or for `theta_dot`.
+- Arithmetic that leaves float64 on finite inputs is a refusal carrying a
+  status, not an exception escaping a monitor loop.
 - A verdict carries a `runtime-status-v1` code. The five statuses a
   deployed monitor also needs -- `MODEL_MISMATCH`, `STALE_STATE`,
   `INVALID_SENSOR_DATA`, `CERTIFICATE_EXPIRED`, `RUNTIME_FAULT` -- are
@@ -108,8 +113,8 @@ ratchet: raise it when coverage rises, never lower it so a change fits.
 It was added because the shape of the misses was damning. At 90% nearly
 every uncovered line in the package was a `raise` -- the refusal paths,
 which are the product, were its least exercised code. Writing
-`tests/test_refusals.py` took it to 98.88%, and
-`tests/test_runtime_status.py` to 99.15%.
+`tests/test_refusals.py` took it to 98.88%, and `test_runtime_status.py`
+with `test_parameter_box.py` to 99.19%.
 
 Two of the listed gaps closed with this pass. `_parameter_rate`'s
 "theta_dot does not match the certificate" is still unreachable through
@@ -135,6 +140,26 @@ gap is accounted for rather than mysterious:
 Keeping these is deliberate: they are cheap insurance against a future
 path that skips a validation. Deleting them to reach 100% would trade a
 guard for a number.
+
+## The one constant that is not derived
+
+`DECREASE_RESOLUTION_FACTOR` decides whether a result can certify, so it
+gets more than a comment. `tools/resolution_sensitivity.py` prices it
+against exact arithmetic: for float `A` and `P` every entry of
+`A^T P + P A` is a finite sum of products of binary fractions, so `M` has
+an exact rational value, and rational `LDL^T` decides its definiteness with
+no tolerance anywhere. The tool sweeps factors 1, 2, 4, 8 and 16 over two
+populations and counts the two errors that matter -- certifying a decrease
+exact arithmetic denies, and refusing one it confirms. The pin is
+`results/resolution_sensitivity.md` and CI runs a smaller sweep.
+
+The measurement is what retired the factor to 1.0. It also says plainly
+what remains: at the boundary the floor still refuses about half of the
+decreases that are real. That is over-conservatism, the safe direction, and
+the general remedy is a two-tier evaluator -- float64 first, a stronger
+arithmetic backend for borderline cases. Until that exists the frequency is
+published rather than argued about, and no special case is carved out for
+any particular matrix.
 
 ## Recursive benchmark rule
 

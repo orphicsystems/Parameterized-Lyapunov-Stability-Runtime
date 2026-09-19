@@ -19,9 +19,14 @@ that gate if they ever exist. They are not a second constitution.
   There is no MAX_CONDITION_NUMBER in this repository.
 - Spectrum is a diagnostic. It does not replace V.
 - A decrease below the float64 resolution of forming the decrease matrix
-  is refused, not certified. The floor is the arithmetic's own, scaled by
-  A and P; `MIN_DECREASE_MARGIN` stays 0.0 and a caller's declared margin
-  may only tighten. See [RUNTIME-STATUS-v1.md](RUNTIME-STATUS-v1.md).
+  is refused, not certified. The floor is derived, not estimated, and
+  scales with A, P and n; `MIN_DECREASE_MARGIN` stays 0.0 and a caller's
+  declared margin may only tighten. See
+  [RUNTIME-STATUS-v1.md](RUNTIME-STATUS-v1.md).
+- A declared parameter box is an exact closed interval. No tolerance is
+  added to it, at any scale, for theta or for theta_dot.
+- Arithmetic that leaves float64 on finite inputs is a refusal with a
+  status, not an exception escaping a monitor loop.
 - A verdict carries a code from `runtime-status-v1`. This package never
   emits `MODEL_MISMATCH`, `STALE_STATE`, `INVALID_SENSOR_DATA`,
   `CERTIFICATE_EXPIRED` or `RUNTIME_FAULT`: it receives numbers and sees

@@ -10,6 +10,28 @@ from .constitution import SYMMETRY_ATOL
 Array = NDArray[np.floating]
 
 
+class NumericalOverflow(ValueError):
+    """A computed quantity left float64 although every input was finite.
+
+    Distinct from a caller handing in a non-finite matrix, which is an
+    input error and stays a plain ``ValueError``. This one says the
+    arithmetic ran out: the declared ``A`` and ``P`` are finite, and their
+    product is not. The runtime turns it into a status rather than letting
+    it escape a monitor loop as an exception, which is only safe because
+    the two cases are told apart here instead of by matching a message.
+    """
+
+
+def require_finite_result(value: Array, name: str) -> Array:
+    """Refuse a computed array that left float64."""
+    if not np.all(np.isfinite(value)):
+        raise NumericalOverflow(
+            f"{name} is not finite although its inputs were; the arithmetic "
+            "overflowed at this scale"
+        )
+    return value
+
+
 def as_vector(value: ArrayLike, name: str = "x") -> Array:
     array = np.asarray(value, dtype=float)
     if array.ndim == 0:

@@ -21,7 +21,7 @@ from .claims import (
 from .charts import LinearChart, push_certificate, push_plant
 from .constitution import MIN_DECREASE_MARGIN
 from .equation import decrease_matrix
-from .linalg import hermitian_eigvals
+from .linalg import NumericalOverflow, hermitian_eigvals
 from .plants import AffinePlant, LinearPlant, Plant
 from .runtime import evaluate
 
@@ -102,7 +102,21 @@ def check_decrease(
     """
     atol = _require_tightening(atol)
     dummy = np.ones(plant.dim)
-    sample = evaluate(plant, certificate, dummy, theta=theta, theta_dot=theta_dot)
+    try:
+        sample = evaluate(plant, certificate, dummy, theta=theta, theta_dot=theta_dot)
+    except NumericalOverflow as exc:
+        # Reported, not raised, for the same reason a refused chart push is:
+        # check_vertices sweeps corners, and one corner whose arithmetic
+        # overflows is a failed corner rather than the end of the sweep.
+        return CheckResult(
+            name=f"decrease:{plant.name}:{certificate.name}",
+            passed=False,
+            residual=float("inf"),
+            details=f"decrease not evaluable: {exc}",
+            extra={"min_P": float("nan"), "max_decrease": float("nan"),
+                   "resolution": float("inf")},
+            claim=SAMPLE_DECREASE,
+        )
     residual = sample.max_decrease + atol
     # The same floor ``verdict`` applies, for the same reason: below the
     # float64 resolution of forming M the sign of max eig(M) is rounding,

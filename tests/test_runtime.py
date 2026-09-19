@@ -24,7 +24,7 @@ def test_off_equilibrium_decrease_is_negative():
     sample = evaluate(plant, cert, [0.8, -0.3])
     assert sample.value > 0.0
     assert sample.decrease < 0.0
-    assert verdict(plant, cert, [0.8, -0.3]).certified
+    assert verdict(plant, cert, [0.8, -0.3]).inequality_certified
 
 
 def test_level_set_exclusion():

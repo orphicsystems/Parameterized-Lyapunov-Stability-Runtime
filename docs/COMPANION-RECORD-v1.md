@@ -19,7 +19,29 @@ Every record written by a runner in `examples/` carries the same header.
 | `claim_scope` | `computational-integrity-only`, always |
 | `may_authorize` | `false`, always |
 | `confirmed_out_of_development` | `false` while this repository is in development |
+| `maturity` | four axes, below |
 | `record_digest` | sha256 over the content, excluding the volatile fields |
+
+## Maturity, on four axes
+
+`confirmed_out_of_development: false` is true and nearly useless. It says
+one thing about a package whose numerical laws are pinned and measured,
+whose public surface is still moving, and which has never been connected to
+a physical system. A reader who saw the tests pass could take the single
+flag as the only thing standing between this and a servo.
+
+| axis | value today | what it means |
+| --- | --- | --- |
+| `kernel_api` | `changing` | the runtime status vocabulary and the `Verdict` fields moved after review; a consumer cannot pin them yet |
+| `numerical_validation` | `passed` | the laws are pinned by tests, proved load-bearing by mutation, checked as relations over random draws, and the resolution bound is measured against exact rational arithmetic |
+| `physical_validation` | `not_started` | nothing here has been connected to a plant: no servo, no encoder, no held-out trajectory, no measured model residual |
+| `deployment_authorization` | `prohibited` | not a status that can change by making tests greener |
+
+The last one is a prohibition rather than a report:
+`as_companion_record` refuses any record that sets it to anything else, the
+same way it refuses `may_authorize: true`. The other three are reports, and
+they are meant to be read together — `numerical_validation: passed` beside
+`physical_validation: not_started` is the whole point.
 
 Current kinds: `cross-reference`, `discrete-guest-suite`, `host-callback`,
 `declared-plant-vertex-check`.

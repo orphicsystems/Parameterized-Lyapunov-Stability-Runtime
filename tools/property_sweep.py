@@ -14,6 +14,7 @@ charts:
   spectrum-consistency a certified plant is Hurwitz / a contraction
   refusal-stability  a refusal does not depend on an irrelevant rescaling
   status-scale-free  rescaling A and P by powers of two keeps the status
+  box-is-exact       box membership agrees with exact rational comparison
 
 A refusal is a legitimate outcome everywhere: the instrument is allowed to
 say no, and the sweep only requires that when it says yes, the relation
@@ -30,6 +31,7 @@ NumPy only, no new dependency.
 from __future__ import annotations
 
 import argparse
+from fractions import Fraction
 from pathlib import Path
 import sys
 
@@ -175,7 +177,7 @@ def prop_verdict_agreement(rng: np.random.Generator) -> None:
     plant = constant_plant(A, name="A", time=time)
     cert = quadratic(spd(rng, dim), name="P")
     ones = np.ones(dim)
-    certified = verdict(plant, cert, ones).certified
+    certified = verdict(plant, cert, ones).inequality_certified
     passed = check_decrease(plant, cert).passed
     if certified != passed:
         sample = evaluate(plant, cert, ones)
@@ -229,7 +231,7 @@ def prop_refusal_stability(rng: np.random.Generator) -> None:
     x = rng.normal(size=dim)
     base = verdict(plant, cert, x)
     scaled = verdict(plant, cert, x * float(10.0 ** rng.uniform(-6, 6)))
-    if base.certified != scaled.certified:
+    if base.inequality_certified != scaled.inequality_certified:
         raise AssertionError(
             f"rescaling x changed the verdict: {base.status} -> {scaled.status}"
         )
@@ -271,6 +273,40 @@ def prop_status_scale_free(rng: np.random.Generator) -> None:
         )
 
 
+def prop_box_is_exact(rng: np.random.Generator) -> None:
+    """Box membership must agree with the exact rational comparison.
+
+    ``theta_min <= theta <= theta_max`` has an exact answer for float
+    bounds and a float theta, so this property has a real oracle rather
+    than a second floating-point opinion. The absolute ``1e-15`` the box
+    used to carry fails it wherever the bounds are far from unity: at 1e-9
+    it admitted values a part in a million outside, at 1e5 it never fired.
+    """
+    magnitude = float(10.0 ** rng.uniform(-12, 12))
+    lo = float(rng.normal()) * magnitude
+    hi = lo + abs(float(rng.normal())) * magnitude
+    plant = affine_box_plant(
+        np.diag([-1.0, -1.0]), [np.diag([0.1, 0.0])], [lo], [hi],
+        rate_min=[lo], rate_max=[hi], name="box",
+    )
+    span = hi - lo
+    probes = [lo, hi,
+              float(np.nextafter(lo, -np.inf)), float(np.nextafter(hi, np.inf)),
+              float(np.nextafter(lo, np.inf)), float(np.nextafter(hi, -np.inf)),
+              lo + 0.5 * span, lo - span, hi + span,
+              lo + 1e-15, hi + 1e-15, lo - 1e-15, hi - 1e-15]
+    for theta in probes:
+        if not np.isfinite(theta):
+            continue
+        exact = Fraction(lo) <= Fraction(theta) <= Fraction(hi)
+        for predicate, name in ((plant.theta_in_box, "theta"), (plant.rate_in_box, "rate")):
+            if predicate([theta]) != exact:
+                raise AssertionError(
+                    f"{name}_in_box({theta!r}) on [{lo!r}, {hi!r}] said "
+                    f"{predicate([theta])}, exact arithmetic says {exact}"
+                )
+
+
 PROPERTIES = (
     ("chart-invariance", prop_chart_invariance),
     ("chart-composition", prop_chart_composition),
@@ -280,6 +316,7 @@ PROPERTIES = (
     ("spectrum-consistency", prop_spectrum_consistency),
     ("refusal-stability", prop_refusal_stability),
     ("status-scale-free", prop_status_scale_free),
+    ("box-is-exact", prop_box_is_exact),
 )
 
 

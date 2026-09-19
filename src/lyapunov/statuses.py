@@ -29,9 +29,14 @@ RUNTIME_STATUS_VERSION = "runtime-status-v1"
 CERTIFIED_WITH_MARGIN = "CERTIFIED_WITH_MARGIN"
 
 #: The decrease form is negative definite and the sign is resolvable, but
-#: the margin is close to the float64 resolution of the arithmetic that
-#: produced it, or short of the margin the caller declared. The inequality
-#: holds. The room does not.
+#: the margin does not clear the margin the caller declared. The inequality
+#: holds; the room the caller asked for does not.
+#:
+#: This fires only against a declared margin. An earlier draft also fired
+#: it whenever the margin was within a fixed multiple of the float64
+#: resolution, which made a public status turn on a constant with no
+#: mathematical content. ``Verdict.margin_ratio`` reports that distance and
+#: the consumer decides what it means.
 MARGIN_LOW = "MARGIN_LOW"
 
 #: The decrease form is resolvably NOT negative definite at this sample.
@@ -42,6 +47,12 @@ NOT_CERTIFIED = "NOT_CERTIFIED"
 #: decreases; the certificate does not cover the space it lives in. Neither
 #: a yes nor a no, and the honest third outcome.
 DECREASE_NOT_DEFINITE = "DECREASE_NOT_DEFINITE"
+
+#: The arithmetic left float64 before a sample could be read: forming the
+#: decrease matrix, ``V``, or ``x^T M x`` overflowed to a non-finite value
+#: even though every declared input was finite. No sample is produced,
+#: because there is no number in it that means anything.
+NUMERICAL_OVERFLOW = "NUMERICAL_OVERFLOW"
 
 #: ``|max eig(M)|`` is at or below the float64 resolution of forming ``M``.
 #: The instrument cannot tell a decrease from rounding, so it says so. This
@@ -68,16 +79,24 @@ RUNTIME_STATUSES = frozenset(
         NOT_CERTIFIED,
         DECREASE_NOT_DEFINITE,
         NUMERICAL_INCONCLUSIVE,
+        NUMERICAL_OVERFLOW,
         OUTSIDE_PARAMETER_BOX,
         OUTSIDE_LEVEL_SET,
         CERTIFICATE_NOT_POSITIVE,
     }
 )
 
-#: The two statuses under which the certificate inequality held at the
-#: sample. ``MARGIN_LOW`` is one of them: the inequality held, and the
-#: attention it asks for is operational, not mathematical.
-CERTIFYING_STATUSES = frozenset({CERTIFIED_WITH_MARGIN, MARGIN_LOW})
+#: The statuses under which the certificate inequality resolvably held at
+#: the sample. ``MARGIN_LOW`` is one of them: the inequality held, and what
+#: it withholds is the room the caller declared, not the inequality.
+#:
+#: The name says "inequality held", not "certified", on purpose.
+#: ``Verdict`` exposes ``inequality_certified``, ``meets_required_margin``
+#: and ``operationally_acceptable`` as three separate questions, because a
+#: single ``certified`` boolean cannot answer them and the version of it
+#: that tried returned True for a sample that had failed the caller's own
+#: declared margin.
+INEQUALITY_HELD_STATUSES = frozenset({CERTIFIED_WITH_MARGIN, MARGIN_LOW})
 
 #: Statuses a deployed monitor needs and this package must never emit,
 #: with the reason each one is out of reach from here. A caller that wants
@@ -112,6 +131,7 @@ STATUS_BUCKET: dict[str, str] = {
     CERTIFICATE_NOT_POSITIVE: "violated",
     DECREASE_NOT_DEFINITE: "inconclusive",
     NUMERICAL_INCONCLUSIVE: "inconclusive",
+    NUMERICAL_OVERFLOW: "inconclusive",
     OUTSIDE_LEVEL_SET: "outside-level",
     OUTSIDE_PARAMETER_BOX: "outside-box",
 }

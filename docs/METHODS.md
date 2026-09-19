@@ -12,6 +12,12 @@ An affine-parameter plant is
 A(theta) = A0 + sum_i theta_i A_i,    theta in [theta_min, theta_max].
 ```
 
+The box is exactly that closed interval, with no slack on either side. A
+parameter box is a model contract, not a numerically derived equality. A
+host that needs room for measurement uncertainty declares a guard band that
+narrows the usable box; this package never widens one on its behalf. The
+same policy governs the declared `theta_dot` box.
+
 ## Certificate
 
 The first-release certificate is quadratic,
@@ -139,9 +145,17 @@ written down here.
 so a monitor keys on an enumerated outcome rather than on an exception
 message or a bare boolean: `CERTIFIED_WITH_MARGIN`, `MARGIN_LOW`,
 `NOT_CERTIFIED`, `DECREASE_NOT_DEFINITE`, `NUMERICAL_INCONCLUSIVE`,
-`OUTSIDE_PARAMETER_BOX`, `OUTSIDE_LEVEL_SET`, `CERTIFICATE_NOT_POSITIVE`.
-`Verdict.status` is the coarse bucket, derived from the code so the two
-cannot drift.
+`NUMERICAL_OVERFLOW`, `OUTSIDE_PARAMETER_BOX`, `OUTSIDE_LEVEL_SET`,
+`CERTIFICATE_NOT_POSITIVE`. `Verdict.status` is the coarse bucket, derived
+from the code so the two cannot drift.
+
+There is no single `certified` boolean. Three questions were hiding inside
+one: `inequality_certified` (did the inequality resolvably hold -- the
+mathematics), `meets_required_margin` (did the margin clear the allowance
+the caller declared -- the policy), and `operationally_acceptable` (is this
+the one status a monitor may treat as quiet). A draft that answered all
+three with one field returned true for a sample that had failed the
+caller's own declared margin.
 
 The vocabulary stops where this package's knowledge does.
 `MODEL_MISMATCH`, `STALE_STATE`, `INVALID_SENSOR_DATA`,

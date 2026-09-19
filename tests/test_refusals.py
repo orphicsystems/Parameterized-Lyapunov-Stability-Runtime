@@ -396,10 +396,10 @@ def test_a_semidefinite_form_is_numerically_inconclusive_at_every_sample():
     assert sample_result.sample.decrease < 0.0
     assert sample_result.code == NUMERICAL_INCONCLUSIVE
     assert sample_result.status == "inconclusive"
-    assert not sample_result.certified
+    assert not sample_result.inequality_certified
     kernel = verdict(plant, cert, [0.0, 1.0])
     assert kernel.code == NUMERICAL_INCONCLUSIVE
-    assert not kernel.certified
+    assert not kernel.inequality_certified
 
 
 def test_the_third_outcome_survives_when_the_indefiniteness_is_resolvable():
@@ -416,7 +416,7 @@ def test_the_third_outcome_survives_when_the_indefiniteness_is_resolvable():
     third = verdict(plant, cert, [1.0, 0.0])
     assert third.code == DECREASE_NOT_DEFINITE
     assert third.status == "inconclusive"
-    assert not third.certified
+    assert not third.inequality_certified
     assert third.sample.decrease < 0.0
     growing = verdict(plant, cert, [0.0, 1.0])
     assert growing.code == NOT_CERTIFIED

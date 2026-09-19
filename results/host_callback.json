@@ -303,5 +303,11 @@
     }
   ],
   "notes": "Four integer statements. Public commit is id/held/digest. may_authorize stays false.",
-  "record_digest": "543492390c855f174f899b36d2fa26213f01d1219c6cea0ac8ff1326967c2caa"
+  "maturity": {
+    "kernel_api": "changing",
+    "numerical_validation": "passed",
+    "physical_validation": "not_started",
+    "deployment_authorization": "prohibited"
+  },
+  "record_digest": "8ac0fe2404cd633c3fdd1e3a3d3ffb63e91a9d642fea1fff87eaeb71c33cd60e"
 }

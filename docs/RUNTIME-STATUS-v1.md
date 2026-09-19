@@ -2,7 +2,7 @@
 
 What one evaluation is allowed to say, as a code a monitor can key on.
 
-`verdict()` returns a `Verdict` whose `code` is one of the seven below.
+`verdict()` returns a `Verdict` whose `code` is one of the eight below.
 `status` is the coarse bucket the earlier call sites read, derived from the
 code so the two cannot drift apart. A monitor reads `code`.
 
@@ -11,17 +11,58 @@ code so the two cannot drift apart. A monitor reads `code`.
 | code | bucket | what it means |
 | --- | --- | --- |
 | `CERTIFIED_WITH_MARGIN` | certified | the decrease form is negative definite here, resolvably, and by more than any margin the caller declared |
-| `MARGIN_LOW` | certified | negative definite and resolvable, but within `MARGIN_LOW_MULTIPLE` of the float64 resolution, or short of the declared margin |
+| `MARGIN_LOW` | certified | negative definite and resolvable, but short of the margin the caller declared |
 | `NOT_CERTIFIED` | violated | `x^T M x` is positive beyond its own resolution: `V` does not decrease at this sample |
 | `DECREASE_NOT_DEFINITE` | inconclusive | the form is resolvably not negative definite, yet this sample decreases. The third outcome |
 | `NUMERICAL_INCONCLUSIVE` | inconclusive | `|max eig(M)|` is at or below the resolution of forming `M`. The sign is rounding |
+| `NUMERICAL_OVERFLOW` | inconclusive | the arithmetic left float64 although every input was finite. No sample is produced |
 | `OUTSIDE_PARAMETER_BOX` | outside-box | `theta` or `theta_dot` is outside the declared box. No sample is produced |
 | `OUTSIDE_LEVEL_SET` | outside-level | `V(x)` exceeds the declared level. Says nothing about the decrease |
 | `CERTIFICATE_NOT_POSITIVE` | violated | `P` is not positive definite here, so there is no certificate to evaluate |
 
-`certified` is true for `CERTIFIED_WITH_MARGIN` and `MARGIN_LOW`, and for
-nothing else. Both mean the inequality held; what `MARGIN_LOW` withholds is
-room, not the inequality.
+## Three questions, three fields
+
+There is no single `certified` boolean, because there were three different
+questions hiding inside one. The draft that answered them all with one
+field returned `True` for a sample that had failed the caller's own
+declared margin: declaring a margin changed the code and left the boolean
+alone, so `required_margin` did not tighten anything a caller was likely to
+branch on.
+
+| field | question | owner |
+| --- | --- | --- |
+| `inequality_certified` | did `x^T M x < 0` hold here, resolvably? | mathematics; this package |
+| `meets_required_margin` | did the margin clear the declared allowance, resolvably? | the caller declares the number; this package compares |
+| `operationally_acceptable` | is this the one status a monitor may treat as quiet? | offered for a host; an authorization by nobody |
+
+The whole table, and the two rows that make the separation matter:
+
+| code | `inequality_certified` | `meets_required_margin` | `operationally_acceptable` |
+| --- | --- | --- | --- |
+| `CERTIFIED_WITH_MARGIN` | true | true | true |
+| `MARGIN_LOW` | true | **false** | false |
+| `OUTSIDE_LEVEL_SET` | **true** | **true** | false |
+| `NOT_CERTIFIED` | false | false | false |
+| `DECREASE_NOT_DEFINITE` | false | false | false |
+| `NUMERICAL_INCONCLUSIVE` | false | false | false |
+| `NUMERICAL_OVERFLOW` | false | false | false |
+| `OUTSIDE_PARAMETER_BOX` | false | false | false |
+| `CERTIFICATE_NOT_POSITIVE` | false | false | false |
+
+`OUTSIDE_LEVEL_SET` is why `inequality_certified` is read off the
+arithmetic rather than off the code. The classifier stops at the level
+before it asks about the decrease, so a code-derived answer would report
+`false` there — which reads as "the inequality failed" when the truth is
+that nobody asked. `operationally_acceptable` is deliberately not the
+conjunction of the other two, because that row satisfies both and is still
+not acceptable: the caller asked a further question and the answer was no.
+
+`meets_required_margin` compares against `max(required_margin, resolution)`
+rather than `required_margin` alone. With the default allowance of zero, a
+bare comparison would report a decrease of `2e-17` on a floor of `4e-15` as
+meeting the requirement, and a field that says a requirement was met on a
+number whose sign is rounding is a trap however careful the conjunction
+downstream is.
 
 ## Why there is a floor at all
 
@@ -41,24 +82,90 @@ The same ratio at every scale is the symptom. The logic had no notion of
 resolution, only of sign, so it gave the same answer whatever the arithmetic
 could actually see.
 
+## The bound, derived rather than estimated
+
 `lyapunov.equation.decrease_resolution` returns the size below which the
-sign stops being information. Three standard terms, no tuning:
+sign stops being information. Write `u = eps/2` for the unit roundoff and
+`gamma_k = k*u / (1 - k*u)`.
 
-- forming the products. Each entry of `A^T P` is a sum of `n` products, so
-  it carries at most `n * eps * max|A| * max|P|` (Higham, *Accuracy and
-  Stability of Numerical Algorithms*, 3.5). Continuous time adds two such
-  products and the rate term; discrete time chains two, which squares the
-  `n` and the `max|A|`.
-- Weyl's inequality: a perturbation `E` moves an eigenvalue by at most
-  `||E||_2`, bounded by `n * max|E|`.
-- the symmetric eigensolver's own backward error, of order `eps * ||M||_2`.
+**Forming the matrix.** For a product with inner dimension `n`,
+`|fl(AB) - AB| <= gamma_n |A||B|` elementwise (Higham, *Accuracy and
+Stability of Numerical Algorithms*, 2nd ed., Thm 3.5), and
+`(|A||B|)_ij <= n * max|A| * max|B|`. Continuous time forms two such
+products and adds them; discrete time chains two, which squares both the `n`
+and the `max|A|`. The additions, the subtraction of `P` and the symmetrising
+`0.5*(F + F^T)` are three further roundings on quantities already bounded,
+so `gamma_{n+3}` absorbs them; the halving is exact. The parameter rate is
+added rather than multiplied, so it contributes only its own rounding.
 
-`DECREASE_RESOLUTION_FACTOR = 8.0` multiplies the sum. It is headroom on a
-bound that is already worst case, not a policy dial.
+```text
+continuous:  |E|_max <= 2 * gamma_{n+3} * n   * a   * p + u * max|Pdot|
+discrete:    |E|_max <= 2 * gamma_{n+3} * n^2 * a^2 * p + u * p
+```
+
+**Reaching the eigenvalue.** By Weyl a symmetric perturbation moves an
+eigenvalue by at most `||E||_2`, and `||E||_2 <= n * max|E|`. The symmetric
+eigensolver then contributes `||E_alg||_2 <= p(n) * u * ||M||_2`, where
+LAPACK guarantees only that `p(n)` is "a modestly growing function of n".
+
+```text
+resolution = DECREASE_RESOLUTION_FACTOR * ( n * |E|_max + n^3 * u * max|M| )
+```
+
+`p(n)` is the one quantity here with no closed form, so it is the one place
+the bound is deliberately generous: `p(n) = n^2`, with
+`||M||_2 <= n * max|M|`.
 
 The scalar `x^T M x` uses the same number scaled by `x^T x`: for symmetric
 `E`, `|x^T E x| <= ||E||_2 ||x||^2`, and the resolution already bounds
 `||E||_2`. No second constant.
+
+## The factor, and what it costs
+
+`DECREASE_RESOLUTION_FACTOR` ships at **1.0**. There is no generic headroom,
+because after the derivation above there is nothing left for a generic
+multiplier to cover.
+
+It was `8.0` over a weaker bound whose formation term was `O(n)` where the
+derivation gives `O(n^2)`. A flat multiplier standing in for an order in the
+dimension crosses the true worst case at `n = 16` and sits below it
+thereafter, and `verdict` has no dimension cap — so the headroom was not
+conservatism, it was an error in the exponent wearing conservatism's coat.
+It also multiplied the *formation* term, which is fully derived and
+dominant, in order to cover uncertainty in the *eigensolver* term, which at
+`n = 2` is about one part in `1e15` of the total.
+
+`tools/resolution_sensitivity.py` measures what each value costs. Ground
+truth is exact: for float `A` and `P`, every entry of `A^T P + P A` is a
+finite sum of products of binary fractions, so `M` has an exact rational
+value, and rational `LDL^T` decides its definiteness with no tolerance
+anywhere. 2000 draws per population, `n` in {2, 3, 4, 6, 8}:
+
+| population | factor | false certification | over-refusal of real decreases |
+| --- | --- | --- | --- |
+| boundary | 1 | 0 | 53.4% |
+| boundary | 2 | 0 | 61.4% |
+| boundary | 4 | 0 | 73.1% |
+| boundary | 8 | 0 | 81.5% |
+| boundary | 16 | 0 | 90.7% |
+| ordinary | any | 0 | 0.0% |
+
+"boundary" is drawn so `|max eig(M)|` lands within a few multiples of the
+floor, which is where the factor decides anything; its refusal rate is
+conditional on being at the boundary and is not the rate a monitor sees.
+"ordinary" is random stable plants with a solved certificate, and there the
+tightest decrease that certified was about `4e10` times the floor — real
+plants are nowhere near it.
+
+No factor, `1.0` included, ever certified a decrease that exact `LDL^T`
+denies. Raising it from 1 to 8 refuses 28 percentage points more decreases
+that are real and prevents nothing measurable. The pin is
+[../results/resolution_sensitivity.md](../results/resolution_sensitivity.md).
+
+This is over-conservatism at the boundary either way, and the general
+remedy is a two-tier evaluator: float64 first, a stronger arithmetic backend
+for borderline cases. That does not exist here, so the frequency is
+measured and published instead of argued about.
 
 ## The floor is not a margin
 
@@ -70,9 +177,36 @@ singular rather than a condition-number cap.
 
 A caller that wants a physical allowance passes `required_margin` to
 `verdict()`. It may only tighten: negative, non-finite, boolean and
-non-numeric values are refused rather than clipped, so a kwarg cannot turn
-a refusal into a pass. A sample that clears the resolution but not the
-declared margin is `MARGIN_LOW`, never `CERTIFIED_WITH_MARGIN`.
+non-numeric values are refused rather than clipped.
+
+There is deliberately **no global "low margin" multiple**. An earlier draft
+had `MARGIN_LOW_MULTIPLE = 16.0` decide when a resolvable decrease was
+reported as `MARGIN_LOW`, which made a public status turn on a number with
+no mathematical content: changing 16 to 10 would have moved the status
+without moving any conclusion. `margin_ratio` reports the margin in
+multiples of the resolution and the consumer decides what it means.
+`MARGIN_LOW` now fires only against a margin the caller actually declared.
+
+## The parameter box is exact
+
+`theta_min <= theta <= theta_max`, closed at both ends, with no slack. A
+parameter box is a model contract, not a numerically derived equality, so
+there is nothing to derive a tolerance from.
+
+Both box predicates used to widen the declared domain by an absolute
+`1e-15`. That is the same scale-dependence defect as certifying on the sign
+of `max eig(M)` — a constant with units, applied to a quantity whose units
+the package does not know:
+
+| declared box | `1e-15` as a fraction of the bound | effect |
+| --- | --- | --- |
+| `[0, 1e5]` (Pascals) | 1e-20 | never fires; a value one ULP over is refused |
+| `[0, 1]` | 1e-15 | roughly one ULP |
+| `[0, 1e-9]` (nano-units) | 1e-6 | admits `theta` a part in a million outside the declared domain |
+
+A host that needs room for measurement uncertainty declares a guard band
+that **narrows** the usable box. This package never widens one on the host's
+behalf. `theta_dot` follows the identical policy.
 
 ## What this package must never emit
 
@@ -92,6 +226,29 @@ the boundary is testable and not merely written down.
 A monitor composes these around a verdict. It does not ask this package to
 invent them, and a verdict that carried one would be a claim about a world
 this package cannot see.
+
+## Refusing rather than raising
+
+`verdict()` is meant to be called in a loop. Two conditions that used to
+escape it as exceptions are statuses instead.
+
+`NUMERICAL_OVERFLOW` covers the arithmetic leaving float64 although every
+declared input was finite — forming `M`, or evaluating `V` and `x^T M x`.
+At `||x|| ~ 1e160` both scalars reach infinity, and the draft that did not
+check returned `CERTIFIED_WITH_MARGIN` for one and `DECREASE_NOT_DEFINITE`
+for a genuinely violating direction, because the scalar failure test
+compares against `resolution * (x^T x)` and that is infinite too. The
+distinction between "the caller handed in a non-finite matrix" and "the
+arithmetic ran out" is carried by `lyapunov.linalg.NumericalOverflow`, a
+named exception, so the runtime never has to catch a `ValueError` broadly
+or match on a message. `evaluate()` still raises: it is the lower-level
+call and its caller has asked for the numbers themselves.
+
+A `level` that is not a real finite number is refused. `level=nan` made
+`sample.value > level` false for every sample, so the level gate silently
+vanished — the easiest kwarg-that-changes-the-law to reach by accident from
+an unparsed configuration field. `level=None` is how a caller says there is
+no level.
 
 ## Versioning
 

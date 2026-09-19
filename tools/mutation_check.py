@@ -95,11 +95,8 @@ MUTATIONS: tuple[Mutation, ...] = (
         "Pdot is never copied onto discrete time",
         "src/lyapunov/equation.py",
         '        if P_rate is not None:\n'
-        '            raise ValueError("discrete certificates do not take a parameter rate")\n'
-        "        form = A_mat.T @ P_mat @ A_mat - P_mat",
-        '        form = A_mat.T @ P_mat @ A_mat - P_mat\n'
-        "        if P_rate is not None:\n"
-        '            form = form + require_symmetric(P_rate, "P_rate")',
+        '            raise ValueError("discrete certificates do not take a parameter rate")\n',
+        "",
     ),
     Mutation(
         "07",
@@ -326,16 +323,14 @@ MUTATIONS: tuple[Mutation, ...] = (
         "39",
         "a theta outside the declared box is refused",
         "src/lyapunov/plants.py",
-        "            np.any(value < self.theta_min - 1e-15) "
-        "or np.any(value > self.theta_max + 1e-15)",
+        "            np.any(value < self.theta_min) or np.any(value > self.theta_max)",
         "            False",
     ),
     Mutation(
         "40",
         "a rate outside the declared rate box is refused",
         "src/lyapunov/plants.py",
-        "            np.any(value < self.rate_min - 1e-15) "
-        "or np.any(value > self.rate_max + 1e-15)",
+        "            np.any(value < self.rate_min) or np.any(value > self.rate_max)",
         "            False",
     ),
     Mutation(
@@ -419,15 +414,15 @@ MUTATIONS: tuple[Mutation, ...] = (
         "51",
         "the decrease floor is the arithmetic's, not a constant",
         "src/lyapunov/equation.py",
-        "    spread = n * formation + eps * n * float(np.max(np.abs(form_mat)))",
-        "    spread = 1e-14",
+        "    return factor * (n * formation + eigensolver)",
+        "    return 1e-14",
     ),
     Mutation(
         "52",
         "a decrease below the float64 resolution is never certified",
         "src/lyapunov/equation.py",
-        "    return DECREASE_RESOLUTION_FACTOR * spread",
-        "    return 0.0 * spread",
+        "    return factor * (n * formation + eigensolver)",
+        "    return 0.0",
     ),
     Mutation(
         "53",
@@ -447,8 +442,8 @@ MUTATIONS: tuple[Mutation, ...] = (
         "55",
         "a declared margin that is not met is never CERTIFIED_WITH_MARGIN",
         "src/lyapunov/runtime.py",
-        "        if margin <= required_margin or margin < MARGIN_LOW_MULTIPLE * resolution:",
-        "        if margin < MARGIN_LOW_MULTIPLE * resolution:",
+        "        if margin <= required_margin:",
+        "        if False:",
     ),
     Mutation(
         "56",
@@ -466,9 +461,9 @@ MUTATIONS: tuple[Mutation, ...] = (
     ),
     Mutation(
         "58",
-        "only a box refusal may arrive without the sample it classified",
+        "only a refusal with nothing to read may arrive without a sample",
         "src/lyapunov/runtime.py",
-        "        if self.code != OUTSIDE_PARAMETER_BOX and self.sample is None:",
+        "        if self.code not in SAMPLELESS_STATUSES and self.sample is None:",
         "        if False:",
     ),
     Mutation(
@@ -484,6 +479,108 @@ MUTATIONS: tuple[Mutation, ...] = (
         "docs/RUNTIME-STATUS-v1.md",
         "| `NUMERICAL_INCONCLUSIVE` | inconclusive |",
         "| `NUMERICALLY_FINE` | certified |",
+    ),
+    Mutation(
+        "61",
+        "the declared box is exact; no slack widens it",
+        "src/lyapunov/plants.py",
+        "            np.any(value < self.theta_min) or np.any(value > self.theta_max)",
+        "            np.any(value < self.theta_min - 1e-15) "
+        "or np.any(value > self.theta_max + 1e-15)",
+    ),
+    Mutation(
+        "62",
+        "the declared rate box is exact; no slack widens it",
+        "src/lyapunov/plants.py",
+        "            np.any(value < self.rate_min) or np.any(value > self.rate_max)",
+        "            np.any(value < self.rate_min - 1e-15) "
+        "or np.any(value > self.rate_max + 1e-15)",
+    ),
+    Mutation(
+        "63",
+        "inequality_certified is read off the arithmetic, not off the code",
+        "src/lyapunov/runtime.py",
+        "        return self.margin > max(self.resolution, MIN_DECREASE_MARGIN)",
+        "        return self.code in INEQUALITY_HELD_STATUSES",
+    ),
+    Mutation(
+        "64",
+        "a requirement is never met by a margin under the floor",
+        "src/lyapunov/runtime.py",
+        "        return self.margin > max(self.required_margin, self.resolution)",
+        "        return self.margin > self.required_margin",
+    ),
+    Mutation(
+        "65",
+        "only one status is quiet, and a level exit is not it",
+        "src/lyapunov/runtime.py",
+        "        return self.code == CERTIFIED_WITH_MARGIN",
+        "        return self.inequality_certified and self.meets_required_margin",
+    ),
+    Mutation(
+        "66",
+        "an overflowing V or scalar decrease is refused, never certified",
+        "src/lyapunov/runtime.py",
+        '    scalars = require_finite_result(scalars, "V and the scalar decrease")\n',
+        "",
+    ),
+    Mutation(
+        "67",
+        "an overflowing decrease form is refused, never read",
+        "src/lyapunov/equation.py",
+        '        return require_finite_result(0.5 * (form + form.T), "the decrease form")\n'
+        "    if time == \"discrete\":",
+        "        return 0.5 * (form + form.T)\n"
+        "    if time == \"discrete\":",
+    ),
+    Mutation(
+        "68",
+        "a level that disables the level gate is refused",
+        "src/lyapunov/runtime.py",
+        "    if level is not None:\n        level = _require_declared_level(level)\n",
+        "",
+    ),
+    Mutation(
+        "69",
+        "the eigensolver term grows with the dimension",
+        "src/lyapunov/equation.py",
+        "    eigensolver = n * n * n * u * float(np.max(np.abs(form_mat)))",
+        "    eigensolver = u * float(np.max(np.abs(form_mat)))",
+    ),
+    Mutation(
+        "70",
+        "the formation bound uses gamma_k, not a bare eps",
+        "src/lyapunov/equation.py",
+        "    growth = _gamma(n + 3.0, u)",
+        "    growth = u",
+    ),
+    Mutation(
+        "71",
+        "the resolution factor may only tighten",
+        "src/lyapunov/equation.py",
+        "        if not np.isfinite(factor) or factor < 1.0:\n",
+        "        if False:\n",
+    ),
+    Mutation(
+        "72",
+        "no record may authorize deployment by saying so",
+        "src/lyapunov/record.py",
+        '    if maturity["deployment_authorization"] != REQUIRED_DEPLOYMENT_AUTHORIZATION:',
+        "    if False:",
+    ),
+    Mutation(
+        "73",
+        "physical validation has not started and no record may imply it has",
+        "src/lyapunov/record.py",
+        '    "physical_validation": "not_started",',
+        '    "physical_validation": "passed",',
+    ),
+    Mutation(
+        "74",
+        "a bare cargo run must resolve a binary",
+        "guests/discrete-morphisms-v1/Cargo.toml",
+        'default-run = "discrete-morphisms-v1"\n',
+        "",
     ),
     Mutation(
         "21",

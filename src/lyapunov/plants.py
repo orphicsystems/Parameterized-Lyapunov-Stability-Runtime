@@ -113,7 +113,20 @@ class AffinePlant:
         return len(self.terms)
 
     def theta_in_box(self, theta: ArrayLike) -> bool:
-        """Is this ``theta`` inside the declared box?
+        """Is this ``theta`` inside the declared box? Exactly, with no slack.
+
+        ``theta_min <= theta <= theta_max``, closed at both ends and nothing
+        more. A parameter box is a model contract, not a numerically derived
+        equality, so there is no tolerance to derive and none is invented.
+
+        This used to widen the box by an absolute ``1e-15``, which is the
+        same scale-dependence defect as certifying on the sign of
+        ``max eig(M)``: on a box declared in Pascals with bounds near 1e5
+        that slack is 1e-20 relative and never fires, while on a box in
+        nano-units with bounds near 1e-9 it admits a ``theta`` one part in
+        1e6 outside the declared domain. A host that needs room for
+        measurement uncertainty declares a guard band that *narrows* the
+        usable box; it does not ask this package to silently enlarge it.
 
         The predicate and the refusal share one comparison on purpose. A
         runtime that reports OUTSIDE_PARAMETER_BOX rather than raising must
@@ -124,16 +137,19 @@ class AffinePlant:
         if value.size != self.n_parameters:
             return False
         return not bool(
-            np.any(value < self.theta_min - 1e-15) or np.any(value > self.theta_max + 1e-15)
+            np.any(value < self.theta_min) or np.any(value > self.theta_max)
         )
 
     def rate_in_box(self, theta_dot: ArrayLike) -> bool:
-        """Is this ``theta_dot`` inside the declared rate box?"""
+        """Is this ``theta_dot`` inside the declared rate box? Exactly.
+
+        The same policy as :meth:`theta_in_box`, for the same reason.
+        """
         value = as_vector(theta_dot, "theta_dot")
         if value.size != self.n_parameters:
             return False
         return not bool(
-            np.any(value < self.rate_min - 1e-15) or np.any(value > self.rate_max + 1e-15)
+            np.any(value < self.rate_min) or np.any(value > self.rate_max)
         )
 
     def require_theta(self, theta: ArrayLike) -> Array:

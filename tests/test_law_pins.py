@@ -118,7 +118,7 @@ def test_the_origin_of_a_marginal_plant_is_inconclusive_not_certified():
     result = verdict(plant, quadratic(np.eye(2), name="P=I"), [0.0, 0.0])
     assert result.code == NUMERICAL_INCONCLUSIVE
     assert result.status == "inconclusive"
-    assert not result.certified
+    assert not result.inequality_certified
     assert result.sample.value == 0.0
 
 
