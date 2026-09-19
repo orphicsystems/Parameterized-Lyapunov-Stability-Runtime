@@ -671,3 +671,30 @@ def test_ci_runs_the_consumer_against_the_built_wheel():
         "the freeze test must run in CI or it is not a test"
     )
     assert "dist/*.whl" in workflow, "it must run against the wheel, not the source tree"
+
+
+def test_the_package_and_the_project_agree_on_the_version():
+    import tomllib
+
+    import lyapunov
+
+    declared = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert lyapunov.__version__ == declared["project"]["version"]
+
+
+def test_a_release_candidate_does_not_claim_a_frozen_kernel():
+    """An rc says the interface is proposed, not settled.
+
+    ``kernel_api: frozen`` is earned by the consumer surviving a cycle
+    unchanged, not by tagging. While the version carries an rc marker the
+    maturity block must still say the surface is moving.
+    """
+    import lyapunov
+    from lyapunov.record import MATURITY
+
+    if "rc" in lyapunov.__version__:
+        assert MATURITY["kernel_api"] == "changing", (
+            "a release candidate must not advertise a frozen kernel API"
+        )
+    assert MATURITY["physical_validation"] == "not_started"
+    assert MATURITY["deployment_authorization"] == "prohibited"

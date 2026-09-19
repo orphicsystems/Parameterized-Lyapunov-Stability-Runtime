@@ -1,6 +1,6 @@
 [project]
 name = "parameterized-lyapunov-stability-runtime"
-version = "0.1.0"
+version = "0.1.0rc1"
 description = "A computational runtime for evaluating quadratic Lyapunov certificates on declared linear and affine-parameter plants."
 readme = "README.md"
 license = "MIT"
