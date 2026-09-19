@@ -1,7 +1,11 @@
 {
+  "record_schema": "companion-record-v1",
+  "record_kind": "cross-reference",
+  "claim_scope": "computational-integrity-only",
+  "may_authorize": false,
   "status": "in-development",
   "confirmed_out_of_development": false,
-  "generated_at": "2026-09-18T21:32:35Z",
+  "generated_at": "2026-09-19T19:09:25Z",
   "jspt_pin": {
     "repo": "giasonpooni/Jacobian-Sensitivity-Propagation-Testbed",
     "sha": "b957f701d8e20ddd9c756437c9d9208ab7d36f90"
@@ -77,5 +81,6 @@
         "P_prime_frobenius": 3.5355339059327378e-06
       }
     }
-  ]
+  ],
+  "record_digest": "f54be60a7f8c3874c074effe32cfd5c2381993f5ee0b749983685ecd9a903476"
 }

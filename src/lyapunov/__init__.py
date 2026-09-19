@@ -43,7 +43,13 @@ from .plants import (
     constant_plant,
     plant_from_jacobian,
 )
-from .reference_plants import reference_catalogue
+from .record import (
+    COMPANION_RECORD_VERSION,
+    as_companion_record,
+    record_digest,
+    verify_record,
+)
+from .reference_plants import door_closer_lpv, reference_catalogue
 from .discrete_guest import (
     CLAIM_SCOPE as GUEST_CLAIM_SCOPE,
     GuestRefuse,
@@ -65,6 +71,7 @@ __all__ = [
     "CHART_PUSH_REFUSED",
     "CLAIM_CODES",
     "CLAIM_CODES_VERSION",
+    "COMPANION_RECORD_VERSION",
     "CallbackResult",
     "CaseResult",
     "CertificateSample",
@@ -88,6 +95,7 @@ __all__ = [
     "Verdict",
     "affine_box_plant",
     "affine_quadratic",
+    "as_companion_record",
     "attach",
     "attach_fixture_suite",
     "certificate_for_plant",
@@ -98,12 +106,14 @@ __all__ = [
     "check_vertices",
     "constant_plant",
     "decrease_matrix",
+    "door_closer_lpv",
     "evaluate",
     "plant_from_jacobian",
     "public_values",
     "push_certificate",
     "push_plant",
     "quadratic",
+    "record_digest",
     "reference_catalogue",
     "run_developable_defect",
     "run_developable_star",
@@ -116,6 +126,7 @@ __all__ = [
     "spectral_abscissa",
     "spectral_radius",
     "verdict",
+    "verify_record",
 ]
 
 __version__ = "0.1.0"

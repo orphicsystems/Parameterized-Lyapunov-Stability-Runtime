@@ -498,7 +498,9 @@ def run_fixture_suite() -> dict[str, Any]:
         run_jacobi_steps(**FIXTURE_JACOBI),
         run_developable_defect(**FIXTURE_DEFECT),
     ]
-    return {
+    from .record import as_companion_record
+
+    return as_companion_record("discrete-guest-suite", {
         "confirmed_out_of_development": False,
         "claim_scope": CLAIM_SCOPE,
         "proof_backend": "none",
@@ -511,4 +513,4 @@ def run_fixture_suite() -> dict[str, Any]:
             "statement carries its own. public_commit is id/held/digest. "
             "Do not import this module into gat."
         ),
-    }
+    })

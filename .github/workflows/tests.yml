@@ -32,6 +32,9 @@ jobs:
         run: uv run --python ${{ matrix.python }} python examples/quickstart.py
       - name: Run cross-reference benchmarks
         run: uv run --python ${{ matrix.python }} python examples/cross_reference.py
+
+      - name: Write the companion record
+        run: uv run --python ${{ matrix.python }} python examples/companion_record.py
       - name: Build package
         run: uv build --python ${{ matrix.python }}
       - name: Run default suite

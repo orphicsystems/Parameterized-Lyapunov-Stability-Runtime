@@ -12,18 +12,21 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from lyapunov.benchmarks import JSPT_REPO, JSPT_SHA, run_suite
+from lyapunov.record import as_companion_record
 from lyapunov.reports import format_cross_reference, write_report
 
 
 def main() -> None:
     cases = run_suite()
-    payload = {
+    payload = as_companion_record("cross-reference", {
         "status": "in-development",
         "confirmed_out_of_development": False,
+        # Kept for a human reader; excluded from record_digest, so the same
+        # numbers bind to the same digest on another day.
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "jspt_pin": {"repo": JSPT_REPO, "sha": JSPT_SHA},
         "cases": [case.as_dict() for case in cases],
-    }
+    })
     root = Path(__file__).resolve().parents[1]
     json_target = root / "results" / "cross_reference.json"
     json_target.parent.mkdir(parents=True, exist_ok=True)

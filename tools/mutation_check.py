@@ -386,6 +386,27 @@ MUTATIONS: tuple[Mutation, ...] = (
         "    if False:",
     ),
     Mutation(
+        "48",
+        "the record digest ignores when the runner happened to run",
+        "src/lyapunov/record.py",
+        'VOLATILE_FIELDS = frozenset(\n    {"generated_at", "record_digest", "cargo_prove_available", "guest_manifest"}\n)',
+        'VOLATILE_FIELDS = frozenset(\n    {"record_digest", "cargo_prove_available", "guest_manifest"}\n)',
+    ),
+    Mutation(
+        "49",
+        "a companion record may never authorize anything",
+        "src/lyapunov/record.py",
+        '    if record["may_authorize"] is not False:',
+        "    if False:",
+    ),
+    Mutation(
+        "50",
+        "the record digest covers the content it commits to",
+        "src/lyapunov/record.py",
+        '    stable = {key: value for key, value in payload.items() if key not in VOLATILE_FIELDS}',
+        '    stable = {"record_schema": payload.get("record_schema")}',
+    ),
+    Mutation(
         "25",
         "a chart push refusal is reported, not raised, by a check",
         "src/lyapunov/checks.py",

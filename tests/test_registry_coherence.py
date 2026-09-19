@@ -332,6 +332,7 @@ def test_every_runner_output_is_tracked_by_git():
         "discrete_guest_fixture.svg",
         "host_callback.json",
         "host_callback.md",
+        "door_closer.json",
     )
     try:
         listed = subprocess.run(
@@ -368,8 +369,108 @@ def test_the_public_surface_is_sorted_and_matches_what_is_imported():
     }
     submodules = {
         "benchmarks", "certificates", "charts", "checks", "claims", "constitution",
-        "discrete_guest", "equation", "host_callback", "linalg", "plants",
+        "discrete_guest", "equation", "host_callback", "linalg", "plants", "record",
         "reference_plants", "reports", "runtime",
     }
     undeclared = public - set(lyapunov.__all__) - submodules
     assert not undeclared, f"public but not in __all__: {sorted(undeclared)}"
+
+
+# --- the companion record: what another repository binds ---
+
+
+def test_every_companion_record_carries_the_same_shape():
+    from lyapunov.record import COMPANION_RECORD_VERSION, verify_record
+
+    for name in ("cross_reference.json", "discrete_guest.json",
+                 "host_callback.json", "door_closer.json"):
+        record = json.loads(_committed(name))
+        assert record["record_schema"] == COMPANION_RECORD_VERSION, name
+        assert record["claim_scope"] == "computational-integrity-only", name
+        assert record["may_authorize"] is False, name
+        assert record["confirmed_out_of_development"] is False, name
+        assert isinstance(record["record_kind"], str) and record["record_kind"], name
+        assert verify_record(record), f"{name} digest does not match its content"
+
+
+def test_the_record_digest_survives_regeneration():
+    # results/cross_reference.json carries a timestamp, so the FILE hash
+    # changes on every run. A consumer binds the digest, which must not.
+    from lyapunov.benchmarks import JSPT_REPO, JSPT_SHA, run_suite
+    from lyapunov.record import as_companion_record, record_digest
+
+    def build(stamp: str) -> dict:
+        return as_companion_record("cross-reference", {
+            "status": "in-development",
+            "confirmed_out_of_development": False,
+            "generated_at": stamp,
+            "jspt_pin": {"repo": JSPT_REPO, "sha": JSPT_SHA},
+            "cases": [case.as_dict() for case in run_suite()],
+        })
+
+    monday, friday = build("2026-01-05T00:00:00Z"), build("2026-01-09T12:34:56Z")
+    assert monday != friday, "the records differ, as they should"
+    assert monday["record_digest"] == friday["record_digest"], (
+        "a timestamp must not move the digest a consumer bound"
+    )
+    assert record_digest(monday) == json.loads(_committed("cross_reference.json"))["record_digest"]
+
+
+def test_a_change_to_the_content_does_move_the_digest():
+    from lyapunov.record import record_digest
+
+    record = json.loads(_committed("door_closer.json"))
+    for field, edit in (
+        ("check", lambda r: r["check"].__setitem__("passed", False)),
+        ("certificate", lambda r: r["certificate"].__setitem__("P", [[9.0, 0.0], [0.0, 9.0]])),
+        ("plant", lambda r: r["plant"].__setitem__("theta_box", [[0.0], [99.0]])),
+    ):
+        tampered = json.loads(_committed("door_closer.json"))
+        edit(tampered)
+        assert record_digest(tampered) != record["record_digest"], field
+
+
+def test_a_record_can_never_claim_authority():
+    from lyapunov.record import as_companion_record
+
+    with pytest.raises(ValueError, match="may never authorize"):
+        as_companion_record("bad", {"may_authorize": True})
+    with pytest.raises(ValueError, match="claim_scope"):
+        as_companion_record("bad", {"claim_scope": "the-door-is-safe"})
+    with pytest.raises(ValueError, match="name the runner"):
+        as_companion_record("", {})
+
+
+def test_a_consumer_can_verify_a_record_with_stdlib_alone():
+    # The contract published in docs/COMPANION-RECORD-v1.md, run verbatim.
+    import hashlib
+
+    volatile = {"generated_at", "record_digest", "cargo_prove_available", "guest_manifest"}
+
+    def digest(record: dict) -> str:
+        stable = {k: v for k, v in record.items() if k not in volatile}
+        return hashlib.sha256(
+            json.dumps(stable, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+
+    for name in ("cross_reference.json", "discrete_guest.json",
+                 "host_callback.json", "door_closer.json"):
+        record = json.loads(_committed(name))
+        assert digest(record) == record["record_digest"], name
+
+
+def test_the_declared_plant_is_declared_and_not_derived():
+    from lyapunov.reference_plants import door_closer_lpv
+
+    plant = door_closer_lpv()
+    assert plant.n_parameters == 1
+    assert plant.parameter_names == ("damping",)
+    assert len(plant.vertices()) == 2
+    # a declared rate box, reported rather than implied
+    assert float(plant.rate_min[0]) == -0.1 and float(plant.rate_max[0]) == 0.1
+    record = json.loads(_committed("door_closer.json"))
+    assert record["check"]["claim"] == "SUFFICIENT_COMMON_QUADRATIC"
+    assert record["check"]["sufficient_for_box"] is True
+    assert "not a Jacobian" in record["plant"]["declared"].lower() or (
+        "Jacobian" in record["plant"]["declared"]
+    )

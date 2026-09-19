@@ -415,7 +415,13 @@ def test_the_reference_catalogue_is_reachable_and_declares_its_plants():
     from lyapunov.reference_plants import reference_catalogue
 
     catalogue = reference_catalogue()
-    assert set(catalogue) == {"hurwitz2", "unstable2", "discrete-contract", "two-vertex-lpv"}
+    assert set(catalogue) == {
+        "hurwitz2",
+        "unstable2",
+        "discrete-contract",
+        "two-vertex-lpv",
+        "door-closer",
+    }
     for name, plant in catalogue.items():
         assert plant.dim == 2, name
 

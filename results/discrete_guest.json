@@ -1,9 +1,11 @@
 {
-  "confirmed_out_of_development": false,
+  "record_schema": "companion-record-v1",
+  "record_kind": "discrete-guest-suite",
   "claim_scope": "computational-integrity-only",
+  "may_authorize": false,
+  "confirmed_out_of_development": false,
   "proof_backend": "none",
   "proof_status": "NOT_CHECKED",
-  "may_authorize": false,
   "numeric_contracts": [
     "i64-sampled-defect-v1",
     "i64-unimodular-v1"
@@ -243,5 +245,6 @@
       "traceable": false
     }
   ],
-  "notes": "Four integer twins spanning more than one numeric contract; each statement carries its own. public_commit is id/held/digest. Do not import this module into gat."
+  "notes": "Four integer twins spanning more than one numeric contract; each statement carries its own. public_commit is id/held/digest. Do not import this module into gat.",
+  "record_digest": "94e2bda83d70f0d4dc3dd99d340c6e1fb4619f78d4c3fa5d3683d1d16dc02687"
 }

@@ -1,0 +1,89 @@
+{
+  "record_schema": "companion-record-v1",
+  "record_kind": "declared-plant-vertex-check",
+  "claim_scope": "computational-integrity-only",
+  "may_authorize": false,
+  "plant": {
+    "name": "door-closer",
+    "time": "continuous",
+    "declared": "Declared by hand: J=1.2, k=4.0, damping valve c in [1.5, 6.0]. Not a Jacobian and not formed from geometry.",
+    "parameter_names": [
+      "damping"
+    ],
+    "theta_box": [
+      [
+        1.5
+      ],
+      [
+        6.0
+      ]
+    ],
+    "rate_box": [
+      [
+        -0.1
+      ],
+      [
+        0.1
+      ]
+    ],
+    "vertices": [
+      [
+        1.5
+      ],
+      [
+        6.0
+      ]
+    ],
+    "A_at_vertices": [
+      [
+        [
+          0.0,
+          1.0
+        ],
+        [
+          -3.3333333333333335,
+          -1.25
+        ]
+      ],
+      [
+        [
+          0.0,
+          1.0
+        ],
+        [
+          -3.3333333333333335,
+          -5.0
+        ]
+      ]
+    ]
+  },
+  "certificate": {
+    "name": "V-door-closer",
+    "P": [
+      [
+        1.1620833333333334,
+        0.15
+      ],
+      [
+        0.15,
+        0.20800000000000002
+      ]
+    ],
+    "solved_at_theta": [
+      3.75
+    ],
+    "notes": "solved continuous Lyapunov equation against declared Q"
+  },
+  "check": {
+    "claim": "SUFFICIENT_COMMON_QUADRATIC",
+    "passed": true,
+    "corners": 2,
+    "failures": 0,
+    "worst_max_eigenvalue": -0.1291657640100906,
+    "sufficient_for_box": true,
+    "details": "2 corners, 0 failed; worst theta=[1.5] rate=None max eig(M)=-1.292e-01; the declared theta_dot box does not enter: a constant P has Pdot = 0"
+  },
+  "notes": "A is declared by hand, never formed from geometry or an IFC entity. The claim is the code above and nothing larger: it says a common quadratic holds at the declared corners of a declared box. It is not a disposition, not a fitness for any purpose, and not a statement about a door.",
+  "confirmed_out_of_development": false,
+  "record_digest": "12f8e343f2d99cea4c3d26886509d61a5dbf6c6d0b9bb8486532d378d10fb155"
+}

@@ -135,7 +135,9 @@ def attach_fixture_suite(receipts: dict[str, Receipt] | None = None) -> dict[str
         attach(stmt, None if receipts is None else receipts.get(stmt.statement_id)).to_dict()
         for stmt in statements
     ]
-    return {
+    from .record import as_companion_record
+
+    return as_companion_record("host-callback", {
         "confirmed_out_of_development": False,
         "claim_scope": CLAIM_SCOPE,
         "proof_status": "NOT_CHECKED",
@@ -146,4 +148,4 @@ def attach_fixture_suite(receipts: dict[str, Receipt] | None = None) -> dict[str
         "guest_manifest": "guests/discrete-morphisms-v1/sp1-program/README.md",
         "callbacks": attached,
         "notes": "Four integer statements. Public commit is id/held/digest. may_authorize stays false.",
-    }
+    })

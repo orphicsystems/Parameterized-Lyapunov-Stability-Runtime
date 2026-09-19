@@ -1,8 +1,10 @@
 {
-  "confirmed_out_of_development": false,
+  "record_schema": "companion-record-v1",
+  "record_kind": "host-callback",
   "claim_scope": "computational-integrity-only",
-  "proof_status": "NOT_CHECKED",
   "may_authorize": false,
+  "confirmed_out_of_development": false,
+  "proof_status": "NOT_CHECKED",
   "cargo_prove_available": false,
   "guest_manifest": "guests/discrete-morphisms-v1/sp1-program/README.md",
   "callbacks": [
@@ -300,5 +302,6 @@
       "notes": "No receipt. Evaluation of the integer twin is not a proof."
     }
   ],
-  "notes": "Four integer statements. Public commit is id/held/digest. may_authorize stays false."
+  "notes": "Four integer statements. Public commit is id/held/digest. may_authorize stays false.",
+  "record_digest": "543492390c855f174f899b36d2fa26213f01d1219c6cea0ac8ff1326967c2caa"
 }

@@ -67,6 +67,7 @@ uv run --python 3.13 python examples/quickstart.py
 uv run --python 3.13 python examples/cross_reference.py
 uv run --python 3.13 python examples/discrete_guest.py
 uv run --python 3.13 python examples/host_callback.py
+uv run --python 3.13 python examples/companion_record.py
 uv run --python 3.13 python examples/write_figures.py
 uv run --python 3.13 --dev pytest -q
 ```
@@ -77,6 +78,20 @@ runner writes `results/cross_reference.json` and
 `results/discrete_guest.*` and `results/host_callback.*` pins and
 `results/discrete_guest_fixture.svg`. Regenerate those files from their
 runner; never hand-edit the numbers.
+
+## Binding a result from another repository
+
+A consumer binds `record_digest` from a file in `results/`. It does not
+import `lyapunov`, and it learns nothing about a building from doing so.
+Every record carries `claim_scope: computational-integrity-only` and
+`may_authorize: false`, and the digest skips the fields that describe the
+run rather than the result, so the same numbers bind to the same digest on
+another machine and on another day. See
+[docs/COMPANION-RECORD-v1.md](docs/COMPANION-RECORD-v1.md).
+
+`results/door_closer.json` is the worked example: a door closer declared by
+hand, with a declared damping box and rate box, checked at its vertices.
+Every coefficient is written down here, never formed from geometry.
 
 ## Scope and limits
 

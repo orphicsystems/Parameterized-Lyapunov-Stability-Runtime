@@ -31,6 +31,20 @@ packages and does not absorb their domains.
 - Cross-reference runner against JSPT published matrices
   (`examples/cross_reference.py`). Refusals are recorded outcomes.
 
+## Companion record
+
+`docs/COMPANION-RECORD-v1.md` is the attachment surface for a sibling
+repository: bind `record_digest`, import nothing. The digest covers the
+content and skips `generated_at`, `cargo_prove_available` and
+`guest_manifest`, because those describe the run or the host and a
+consumer's bind must not break when they change.
+
+`reference_plants.door_closer_lpv` is a building-adjacent plant declared by
+hand -- an inertia, a spring, an adjustable damping valve on a declared box
+-- so a consumer has something honestly plant-shaped to bind. It is not
+formed from an IFC entity, a mesh, or a Jacobian of anything, and a
+certificate on it says something about that matrix.
+
 ## Development status
 
 In development. `results/cross_reference.json` records
