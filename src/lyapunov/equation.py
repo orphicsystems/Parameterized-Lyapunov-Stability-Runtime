@@ -7,6 +7,7 @@ from numpy.typing import ArrayLike
 
 from .certificates import QuadraticCertificate
 from .constitution import (
+    DECREASE_RESOLUTION_FACTOR,
     MAX_KRONECKER_DIM,
     RESIDUAL_BACKWARD_FACTOR,
     RESIDUAL_CAP_RELATIVE,
@@ -94,6 +95,68 @@ def decrease_matrix(
         form = A_mat.T @ P_mat @ A_mat - P_mat
         return 0.5 * (form + form.T)
     raise ValueError("time must be 'continuous' or 'discrete'")
+
+
+def decrease_resolution(
+    A: ArrayLike,
+    P: ArrayLike,
+    *,
+    time: str = "continuous",
+    P_rate: ArrayLike | None = None,
+    form: ArrayLike | None = None,
+) -> float:
+    """Worst-case float64 noise on ``max eig`` of the decrease form.
+
+    ``max eig(M)`` is a number read off a matrix that floating-point
+    arithmetic built. Reading only its sign asks the arithmetic a question
+    it cannot answer once the eigenvalue is smaller than the error in
+    forming ``M``, and the answer that comes back is not a decrease, it is
+    rounding. This returns the size below which that is the case.
+
+    Three terms, each a standard bound rather than a tuning choice:
+
+    * forming the products. Each entry of ``A^T P`` is a sum of ``n``
+      products, so it carries at most ``n * eps * max|A| * max|P|``
+      (Higham, *Accuracy and Stability of Numerical Algorithms*, 3.5).
+      Continuous time adds two such products and the rate term; discrete
+      time chains two, which squares the ``n`` and the ``max|A|``.
+    * Weyl's inequality, so a perturbation ``E`` moves an eigenvalue by at
+      most ``||E||_2``, bounded here by ``n * max|E|``.
+    * the symmetric eigensolver's own backward error, of order
+      ``eps * ||M||_2``.
+
+    The whole thing scales with the problem, which is the point: the same
+    plant written in millimetres and in metres gets the same verdict, and a
+    decrease that is real at one scale does not become noise at another.
+
+    Pass ``form`` when the decrease matrix is already in hand, so it is not
+    built twice.
+    """
+    A_mat = as_square(A, "A")
+    P_mat = require_symmetric(P, "P")
+    if A_mat.shape != P_mat.shape:
+        raise ValueError("A and P must have the same shape")
+    n = float(A_mat.shape[0])
+    eps = float(np.finfo(float).eps)
+    a = float(np.max(np.abs(A_mat)))
+    p = float(np.max(np.abs(P_mat)))
+    if time == "continuous":
+        formation = 2.0 * n * eps * a * p
+        if P_rate is not None:
+            formation += eps * float(np.max(np.abs(np.asarray(P_rate, dtype=float))))
+    elif time == "discrete":
+        # A^T P A is two chained products: the inner one has magnitude at
+        # most n * a * p and error n * eps * a * p, and the outer one both
+        # inherits that and adds its own. The subtraction of P is exact to
+        # one rounding.
+        formation = 2.0 * n * n * eps * a * a * p + eps * p
+    else:
+        raise ValueError("time must be 'continuous' or 'discrete'")
+    if form is None:
+        form = decrease_matrix(A_mat, P_mat, time=time, P_rate=P_rate)
+    form_mat = np.asarray(form, dtype=float)
+    spread = n * formation + eps * n * float(np.max(np.abs(form_mat)))
+    return DECREASE_RESOLUTION_FACTOR * spread
 
 
 def solve_lyapunov(

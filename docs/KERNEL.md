@@ -25,7 +25,9 @@ If a function only needs a chart condition cap, it stays in JSPT.
 
 The claim vocabulary is frozen the same way: the codes in
 `lyapunov.claims` under `claim-codes-v1`. Adding a code is a new version.
-Changing what a code means is not allowed at all.
+Changing what a code means is not allowed at all. The runtime status
+vocabulary in `lyapunov.statuses` is frozen under `runtime-status-v1` on
+the same terms; see [RUNTIME-STATUS-v1.md](RUNTIME-STATUS-v1.md).
 
 Add freely behind them. Do not rename to sound like JSPT or FSRT.
 
@@ -37,6 +39,8 @@ Add freely behind them. Do not rename to sound like JSPT or FSRT.
 - `RESIDUAL_FLOOR_RELATIVE = 1e-8`
 - `RESIDUAL_CAP_RELATIVE = 1e-6`
 - `RESIDUAL_BACKWARD_FACTOR = 64.0`
+- `DECREASE_RESOLUTION_FACTOR = 8.0`
+- `MARGIN_LOW_MULTIPLE = 16.0`
 - solve, do not invert
 - no clip / nearest-PSD
 - no local condition-number cap
@@ -51,12 +55,24 @@ distinguish a correct `P` from a wrong one once the operator is that
 ill-conditioned, so the instrument refuses rather than accept what it
 cannot check.
 
+`DECREASE_RESOLUTION_FACTOR` scales the float64 resolution of the decrease
+form: the rounding error of forming `M`, propagated to its eigenvalues by
+Weyl, plus the symmetric eigensolver's own backward error. Below it the
+sign of `max eig(M)` is not information and the verdict is
+`NUMERICAL_INCONCLUSIVE`. It is not a policy margin --
+`MIN_DECREASE_MARGIN` stays `0.0` -- in the same way that the rank test in
+`charts.py` is the float64 meaning of singular rather than a
+condition-number cap. `MARGIN_LOW_MULTIPLE` decides only which of two
+certifying statuses is emitted, and both mean the inequality held.
+
 ## Ledger
 
 | law | module | consumers |
 | --- | --- | --- |
 | `A` is an input | `plants.py` | examples, later FSRT observer |
 | `A^T P + P A + Pdot < 0` | `equation.py`, `runtime.py` | checks, examples |
+| a decrease under the float64 floor is refused | `equation.py`, `runtime.py`, `checks.py` | monitor hosts |
+| statuses are `runtime-status-v1`, host statuses are not ours | `statuses.py` | monitor hosts |
 | `V'(Tx)=V(x)` | `charts.py` | tests |
 | spectrum is diagnostic | `checks.py` | quickstart |
 

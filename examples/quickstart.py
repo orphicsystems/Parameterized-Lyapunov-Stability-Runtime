@@ -19,7 +19,7 @@ def main() -> None:
 
     print("\nRuntime samples:")
     for item in samples:
-        print(f"  {item.status:12s} {item.details}")
+        print(f"  {item.code:24s} {item.details}")
 
     target = Path(__file__).resolve().parents[1] / "results" / "quickstart.md"
     write_report(target, format_quickstart())

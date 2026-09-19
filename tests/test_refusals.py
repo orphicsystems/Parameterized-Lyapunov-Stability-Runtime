@@ -379,23 +379,48 @@ def test_a_vertex_check_reports_the_corners_that_failed():
     assert result.extra["failures"] == result.extra["corners"] > 0
 
 
-def test_an_inconclusive_verdict_is_reported_as_such():
+def test_a_semidefinite_form_is_numerically_inconclusive_at_every_sample():
     from lyapunov.runtime import verdict
+    from lyapunov.statuses import NUMERICAL_INCONCLUSIVE
 
-    # A^T P + P A = diag(-2, 0) with P = I: negative SEMI-definite, so the
-    # matrix cannot certify. At x = [1, 0] the scalar is strictly negative,
-    # so it is not a violation either. That is the third outcome, and it is
-    # the honest one: this sample decreases, the certificate does not cover
-    # the whole space, and the instrument says neither yes nor no.
+    # A^T P + P A = diag(-2, 0) with P = I: negative SEMI-definite. The zero
+    # eigenvalue is exactly zero, and exactly zero is inside the float64
+    # resolution of forming the matrix, so its sign is not information. That
+    # holds at x = [1, 0], where the scalar is strictly negative, and in the
+    # kernel at x = [0, 1], where the scalar is exactly zero. Neither is a
+    # certificate and neither is a demonstrated violation.
     plant = constant_plant(np.diag([-1.0, 0.0]), name="semidefinite")
-    sample_result = verdict(plant, quadratic(np.eye(2), name="P=I"), [1.0, 0.0])
+    cert = quadratic(np.eye(2), name="P=I")
+    sample_result = verdict(plant, cert, [1.0, 0.0])
     assert sample_result.sample.max_decrease == pytest.approx(0.0)
     assert sample_result.sample.decrease < 0.0
+    assert sample_result.code == NUMERICAL_INCONCLUSIVE
     assert sample_result.status == "inconclusive"
     assert not sample_result.certified
-    # and in the kernel of that same form it IS a violation, not a pass
-    kernel = verdict(plant, quadratic(np.eye(2), name="P=I"), [0.0, 1.0])
-    assert kernel.status == "violated"
+    kernel = verdict(plant, cert, [0.0, 1.0])
+    assert kernel.code == NUMERICAL_INCONCLUSIVE
+    assert not kernel.certified
+
+
+def test_the_third_outcome_survives_when_the_indefiniteness_is_resolvable():
+    from lyapunov.runtime import verdict
+    from lyapunov.statuses import DECREASE_NOT_DEFINITE, NOT_CERTIFIED
+
+    # diag(-2, +1) with P = I: the positive eigenvalue is far above the
+    # resolution, so this is no longer a question about rounding. At
+    # x = [1, 0] the sample decreases while the form does not cover the
+    # space -- neither yes nor no. In the direction that grows it is a
+    # demonstrated violation, not a pass and not a refusal.
+    plant = constant_plant(np.diag([-1.0, 0.5]), name="indefinite")
+    cert = quadratic(np.eye(2), name="P=I")
+    third = verdict(plant, cert, [1.0, 0.0])
+    assert third.code == DECREASE_NOT_DEFINITE
+    assert third.status == "inconclusive"
+    assert not third.certified
+    assert third.sample.decrease < 0.0
+    growing = verdict(plant, cert, [0.0, 1.0])
+    assert growing.code == NOT_CERTIFIED
+    assert growing.status == "violated"
 
 
 def test_the_certificate_value_methods_return_the_quadratic_form():

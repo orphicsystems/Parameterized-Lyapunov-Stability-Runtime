@@ -24,9 +24,17 @@ Until that decision exists, treat every PASS as a development sample.
 - Charts push P by solves. Singular T is refused by a rank test, which is
   scale invariant; there is no 1e12 cap here. Accepting a chart is not a
   promise that the pushforward survives float64.
-- `verdict` certifies only a negative definite decrease form. A negative
-  semidefinite one is not a certificate away from the origin.
-- Tolerances may only tighten a test. A negative `atol` is refused.
+- `verdict` certifies only a negative definite decrease form, and only when
+  it is negative by more than the float64 resolution of forming it. A
+  negative semidefinite one is not a certificate anywhere, the origin
+  included.
+- Tolerances may only tighten a test. A negative `atol` is refused, and so
+  is a negative `required_margin`.
+- A verdict carries a `runtime-status-v1` code. The five statuses a
+  deployed monitor also needs -- `MODEL_MISMATCH`, `STALE_STATE`,
+  `INVALID_SENSOR_DATA`, `CERTIFICATE_EXPIRED`, `RUNTIME_FAULT` -- are
+  refused by name, because each needs a sensor or a clock this package
+  does not have.
 - Vertex corners are a sufficient box test for a common quadratic only; an
   affine `P(theta)` reports `sufficient_for_box = 0`.
 - The Lyapunov residual gate measures the solve, not the scale of `Q`. Its
@@ -59,7 +67,15 @@ green, because a red baseline makes every result noise.
 The list covers the code laws, the pins and the documents. `docs/GATE.md`
 went stale at "three discrete identities" because no test read it, so
 mutations 17 to 21 hand-edit a pin, restore the stale count, and rename,
-reorder and mis-contract a registry table.
+reorder and mis-contract a registry table. Mutation 60 does the same for
+the runtime status table.
+
+A mutation naming a file the tree under test does not carry is reported as
+stale, not raised. The first run of mutations 51 to 60 crashed the whole
+harness on a `FileNotFoundError` for a module that only existed in the
+working tree, which ended the run before the remaining mutations were
+tried -- an instrument that stops measuring on the first surprise reports
+nothing about the rest.
 
 Two rules when a mutation escapes:
 
@@ -92,7 +108,14 @@ ratchet: raise it when coverage rises, never lower it so a change fits.
 It was added because the shape of the misses was damning. At 90% nearly
 every uncovered line in the package was a `raise` -- the refusal paths,
 which are the product, were its least exercised code. Writing
-`tests/test_refusals.py` took it to 98.88%.
+`tests/test_refusals.py` took it to 98.88%, and
+`tests/test_runtime_status.py` to 99.15%.
+
+Two of the listed gaps closed with this pass. `_parameter_rate`'s
+"theta_dot does not match the certificate" is still unreachable through
+`evaluate` -- `P(theta)` is formed before the rate is, so the certificate
+refuses a mismatched length first -- but the guard is now called directly,
+because a guard nothing exercises is a guard nothing protects.
 
 What remains is defensive code that cannot fire, and is listed here so the
 gap is accounted for rather than mysterious:
@@ -102,10 +125,6 @@ gap is accounted for rather than mysterious:
   `min_P` is strictly positive whenever a sample exists, and `x^T P x` is
   then never negative. `test_every_evaluated_P_is_positive_definite_by_construction`
   pins the invariant that makes them unreachable.
-- `runtime.py` "theta_dot does not match the certificate". The plant checks
-  the rate against its own parameter count first, and the certificate
-  matrix is built from `theta` before the rate is assembled, so every route
-  to that mismatch is intercepted earlier.
 - `charts.py` the two `LinAlgError` handlers. The rank test at construction
   refuses anything `np.linalg.solve` would reject.
 - `discrete_guest.py` "held and defect==0 must agree", an internal

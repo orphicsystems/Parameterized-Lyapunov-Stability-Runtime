@@ -13,6 +13,7 @@ charts:
   vertex-sufficiency a constant P is bounded by the corners of the box
   spectrum-consistency a certified plant is Hurwitz / a contraction
   refusal-stability  a refusal does not depend on an irrelevant rescaling
+  status-scale-free  rescaling A and P by powers of two keeps the status
 
 A refusal is a legitimate outcome everywhere: the instrument is allowed to
 say no, and the sweep only requires that when it says yes, the relation
@@ -234,6 +235,42 @@ def prop_refusal_stability(rng: np.random.Generator) -> None:
         )
 
 
+def prop_status_scale_free(rng: np.random.Generator) -> None:
+    """The runtime status must not depend on the units A and P are in.
+
+    This is the property the old sign-only logic failed. Certifying on the
+    sign of ``max eig(M)`` alone made the status a function of the number's
+    sign and nothing else, so an eigenvalue of -2e-14 read the same as one
+    of -2. Scaling by powers of two keeps the rescaling exact in binary
+    floating point, so the decrease matrix is exactly ``s * t`` times the
+    original and any change in the status is the instrument's, not the
+    arithmetic's.
+    """
+    dim = int(rng.integers(2, 5))
+    time = "continuous" if rng.random() < 0.5 else "discrete"
+    A = stable(rng, dim, time) if rng.random() < 0.7 else rng.normal(size=(dim, dim))
+    P = spd(rng, dim)
+    x = rng.normal(size=dim)
+    s = float(2.0 ** int(rng.integers(-20, 21)))
+    t = float(2.0 ** int(rng.integers(-20, 21)))
+    base = verdict(constant_plant(A, name="A", time=time), quadratic(P, name="P"), x)
+    if time == "discrete":
+        # A^T P A - P scales as t only when A is left alone: scaling A
+        # changes the problem rather than its units.
+        s = 1.0
+    scaled = verdict(
+        constant_plant(A * s, name="A", time=time),
+        quadratic(P * t, name="P"),
+        x,
+    )
+    if base.code != scaled.code:
+        raise AssertionError(
+            f"scaling A by {s:g} and P by {t:g} changed the status: "
+            f"{base.code} -> {scaled.code} (ratio {base.margin_ratio:.4g} -> "
+            f"{scaled.margin_ratio:.4g})"
+        )
+
+
 PROPERTIES = (
     ("chart-invariance", prop_chart_invariance),
     ("chart-composition", prop_chart_composition),
@@ -242,6 +279,7 @@ PROPERTIES = (
     ("vertex-sufficiency", prop_vertex_sufficiency),
     ("spectrum-consistency", prop_spectrum_consistency),
     ("refusal-stability", prop_refusal_stability),
+    ("status-scale-free", prop_status_scale_free),
 )
 
 

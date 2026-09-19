@@ -28,8 +28,14 @@ def format_checks(title: str, checks: list[CheckResult]) -> str:
 def format_verdicts(title: str, verdicts: list[Verdict]) -> str:
     lines = [f"# {title}", ""]
     for item in verdicts:
+        # The runtime status code travels with the line. "certified" is the
+        # coarse bucket, and a published bucket lets the reader supply the
+        # margin the instrument did not claim.
+        if item.sample is None:
+            lines.append(f"- {item.code}: {item.details}")
+            continue
         lines.append(
-            f"- {item.status}: {item.details} "
+            f"- {item.code}: {item.details} "
             f"(V={item.sample.value:.3e}, decrease={item.sample.decrease:.3e})"
         )
     lines.append("")

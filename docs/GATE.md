@@ -18,6 +18,14 @@ that gate if they ever exist. They are not a second constitution.
 - Charts push P by solves, not inverses. A singular T is refused.
   There is no MAX_CONDITION_NUMBER in this repository.
 - Spectrum is a diagnostic. It does not replace V.
+- A decrease below the float64 resolution of forming the decrease matrix
+  is refused, not certified. The floor is the arithmetic's own, scaled by
+  A and P; `MIN_DECREASE_MARGIN` stays 0.0 and a caller's declared margin
+  may only tighten. See [RUNTIME-STATUS-v1.md](RUNTIME-STATUS-v1.md).
+- A verdict carries a code from `runtime-status-v1`. This package never
+  emits `MODEL_MISMATCH`, `STALE_STATE`, `INVALID_SENSOR_DATA`,
+  `CERTIFICATE_EXPIRED` or `RUNTIME_FAULT`: it receives numbers and sees
+  no sensor and no clock, so those belong to the monitor host.
 
 No backend may expose those identities as kwargs that change the law.
 

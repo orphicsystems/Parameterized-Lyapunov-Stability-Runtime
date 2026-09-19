@@ -53,8 +53,8 @@ MUTATIONS: tuple[Mutation, ...] = (
         "01",
         "verdict must not certify a merely semidefinite decrease",
         "src/lyapunov/runtime.py",
-        "    if sample.max_decrease >= -MIN_DECREASE_MARGIN:",
-        "    if sample.max_decrease > -MIN_DECREASE_MARGIN:",
+        "    if margin > max(resolution, MIN_DECREASE_MARGIN):",
+        "    if margin >= max(resolution, MIN_DECREASE_MARGIN):",
     ),
     Mutation(
         "02",
@@ -326,15 +326,17 @@ MUTATIONS: tuple[Mutation, ...] = (
         "39",
         "a theta outside the declared box is refused",
         "src/lyapunov/plants.py",
-        "        if np.any(value < self.theta_min - 1e-15) or np.any(value > self.theta_max + 1e-15):",
-        "        if False:",
+        "            np.any(value < self.theta_min - 1e-15) "
+        "or np.any(value > self.theta_max + 1e-15)",
+        "            False",
     ),
     Mutation(
         "40",
         "a rate outside the declared rate box is refused",
         "src/lyapunov/plants.py",
-        "        if np.any(value < self.rate_min - 1e-15) or np.any(value > self.rate_max + 1e-15):",
-        "        if False:",
+        "            np.any(value < self.rate_min - 1e-15) "
+        "or np.any(value > self.rate_max + 1e-15)",
+        "            False",
     ),
     Mutation(
         "41",
@@ -412,6 +414,76 @@ MUTATIONS: tuple[Mutation, ...] = (
         "src/lyapunov/checks.py",
         "    except ValueError as exc:\n        return CheckResult(",
         "    except ZeroDivisionError as exc:\n        return CheckResult(",
+    ),
+    Mutation(
+        "51",
+        "the decrease floor is the arithmetic's, not a constant",
+        "src/lyapunov/equation.py",
+        "    spread = n * formation + eps * n * float(np.max(np.abs(form_mat)))",
+        "    spread = 1e-14",
+    ),
+    Mutation(
+        "52",
+        "a decrease below the float64 resolution is never certified",
+        "src/lyapunov/equation.py",
+        "    return DECREASE_RESOLUTION_FACTOR * spread",
+        "    return 0.0 * spread",
+    ),
+    Mutation(
+        "53",
+        "check_decrease reads the same floor the runtime does",
+        "src/lyapunov/checks.py",
+        "    floor = max(MIN_DECREASE_MARGIN, sample.resolution) + atol",
+        "    floor = MIN_DECREASE_MARGIN + atol",
+    ),
+    Mutation(
+        "54",
+        "a declared margin may only tighten",
+        "src/lyapunov/runtime.py",
+        "    required_margin = _require_declared_margin(required_margin)\n",
+        "",
+    ),
+    Mutation(
+        "55",
+        "a declared margin that is not met is never CERTIFIED_WITH_MARGIN",
+        "src/lyapunov/runtime.py",
+        "        if margin <= required_margin or margin < MARGIN_LOW_MULTIPLE * resolution:",
+        "        if margin < MARGIN_LOW_MULTIPLE * resolution:",
+    ),
+    Mutation(
+        "56",
+        "a scalar of exactly zero is unresolvable, not a demonstrated violation",
+        "src/lyapunov/runtime.py",
+        "    if sample.decrease > scalar_floor:",
+        "    if sample.decrease >= 0.0:",
+    ),
+    Mutation(
+        "57",
+        "a host-owned status is refused, never emitted",
+        "src/lyapunov/statuses.py",
+        "    if code in HOST_OWNED_STATUSES:",
+        "    if False:",
+    ),
+    Mutation(
+        "58",
+        "only a box refusal may arrive without the sample it classified",
+        "src/lyapunov/runtime.py",
+        "        if self.code != OUTSIDE_PARAMETER_BOX and self.sample is None:",
+        "        if False:",
+    ),
+    Mutation(
+        "59",
+        "the coarse bucket is derived from the code, never stated twice",
+        "src/lyapunov/runtime.py",
+        "        return STATUS_BUCKET[self.code]",
+        '        return "certified"',
+    ),
+    Mutation(
+        "60",
+        "no doc renames a runtime status row",
+        "docs/RUNTIME-STATUS-v1.md",
+        "| `NUMERICAL_INCONCLUSIVE` | inconclusive |",
+        "| `NUMERICALLY_FINE` | certified |",
     ),
     Mutation(
         "21",
@@ -590,6 +662,15 @@ def main() -> int:
         escaped: list[Mutation] = []
         for mutation in selected:
             path = sandbox / mutation.path
+            if not path.is_file():
+                # A mutation that names a file the tree does not carry
+                # measures nothing, and crashing here would end the run
+                # before the rest were tried.
+                print(f"  SKIPPED  {mutation.label()}")
+                print(f"           {mutation.path} is not in the tree under test; "
+                      "the mutation is stale")
+                escaped.append(mutation)
+                continue
             original = path.read_text(encoding="utf-8")
             if original.count(mutation.old) != 1:
                 print(f"  SKIPPED  {mutation.label()}")

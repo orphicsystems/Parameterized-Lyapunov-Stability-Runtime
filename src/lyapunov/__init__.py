@@ -34,8 +34,19 @@ from .checks import (
     spectral_abscissa,
     spectral_radius,
 )
-from .constitution import MAX_KRONECKER_DIM, MIN_DECREASE_MARGIN, SYMMETRY_ATOL
-from .equation import certificate_for_plant, decrease_matrix, solve_lyapunov
+from .constitution import (
+    DECREASE_RESOLUTION_FACTOR,
+    MARGIN_LOW_MULTIPLE,
+    MAX_KRONECKER_DIM,
+    MIN_DECREASE_MARGIN,
+    SYMMETRY_ATOL,
+)
+from .equation import (
+    certificate_for_plant,
+    decrease_matrix,
+    decrease_resolution,
+    solve_lyapunov,
+)
 from .plants import (
     AffinePlant,
     LinearPlant,
@@ -50,6 +61,21 @@ from .record import (
     verify_record,
 )
 from .reference_plants import door_closer_lpv, reference_catalogue
+from .statuses import (
+    CERTIFICATE_NOT_POSITIVE,
+    CERTIFIED_WITH_MARGIN,
+    CERTIFYING_STATUSES,
+    DECREASE_NOT_DEFINITE,
+    HOST_OWNED_STATUSES,
+    MARGIN_LOW,
+    NOT_CERTIFIED,
+    NUMERICAL_INCONCLUSIVE,
+    OUTSIDE_LEVEL_SET,
+    OUTSIDE_PARAMETER_BOX,
+    RUNTIME_STATUS_VERSION,
+    RUNTIME_STATUSES,
+    require_status,
+)
 from .discrete_guest import (
     CLAIM_SCOPE as GUEST_CLAIM_SCOPE,
     GuestRefuse,
@@ -67,6 +93,9 @@ from .runtime import CertificateSample, Verdict, evaluate, verdict
 __all__ = [
     "AffineCertificate",
     "AffinePlant",
+    "CERTIFICATE_NOT_POSITIVE",
+    "CERTIFIED_WITH_MARGIN",
+    "CERTIFYING_STATUSES",
     "CHART_INVARIANCE",
     "CHART_PUSH_REFUSED",
     "CLAIM_CODES",
@@ -77,16 +106,27 @@ __all__ = [
     "CertificateSample",
     "CheckResult",
     "DECLARED_SAMPLES_ONLY",
+    "DECREASE_NOT_DEFINITE",
+    "DECREASE_RESOLUTION_FACTOR",
     "EQUATION_RESIDUAL",
     "FORBIDDEN_CLAIMS",
     "GUEST_CLAIM_SCOPE",
     "GuestRefuse",
     "GuestStatement",
+    "HOST_OWNED_STATUSES",
     "LinearChart",
     "LinearPlant",
+    "MARGIN_LOW",
+    "MARGIN_LOW_MULTIPLE",
     "MAX_KRONECKER_DIM",
     "MIN_DECREASE_MARGIN",
+    "NOT_CERTIFIED",
+    "NUMERICAL_INCONCLUSIVE",
+    "OUTSIDE_LEVEL_SET",
+    "OUTSIDE_PARAMETER_BOX",
     "QuadraticCertificate",
+    "RUNTIME_STATUSES",
+    "RUNTIME_STATUS_VERSION",
     "Receipt",
     "SAMPLE_DECREASE",
     "SPECTRUM_DIAGNOSTIC",
@@ -106,6 +146,7 @@ __all__ = [
     "check_vertices",
     "constant_plant",
     "decrease_matrix",
+    "decrease_resolution",
     "door_closer_lpv",
     "evaluate",
     "plant_from_jacobian",
@@ -115,6 +156,7 @@ __all__ = [
     "quadratic",
     "record_digest",
     "reference_catalogue",
+    "require_status",
     "run_developable_defect",
     "run_developable_star",
     "run_discrete_decrease",

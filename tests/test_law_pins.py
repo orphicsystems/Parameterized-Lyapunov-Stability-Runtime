@@ -30,6 +30,7 @@ from lyapunov.host_callback import Receipt, attach
 from lyapunov.plants import constant_plant
 from lyapunov.reference_plants import hurwitz2, two_vertex_lpv, unstable2
 from lyapunov.runtime import evaluate, verdict
+from lyapunov.statuses import NUMERICAL_INCONCLUSIVE
 
 
 # --- "P that is not positive definite is refused. No clip, no nearest-PSD." ---
@@ -106,10 +107,18 @@ def test_a_conserved_V_is_not_certified():
     assert not check_decrease(plant, cert).passed
 
 
-def test_the_origin_is_still_certified_on_a_marginal_plant():
+def test_the_origin_of_a_marginal_plant_is_inconclusive_not_certified():
+    # This used to read "the origin is still certified", on the strength of
+    # a hardcoded abs(max_decrease) <= 1e-14 and x close to zero. The
+    # decrease matrix of a skew-symmetric A with P = I is exactly zero, and
+    # zero is inside the float64 resolution of forming it at any scale, so
+    # its sign is not information. The origin is where V = 0 and the form
+    # says nothing; a refusal is what that deserves, not a certificate.
     plant = constant_plant([[0.0, 1.0], [-1.0, 0.0]], name="oscillator")
     result = verdict(plant, quadratic(np.eye(2), name="P=I"), [0.0, 0.0])
-    assert result.status == "certified"
+    assert result.code == NUMERICAL_INCONCLUSIVE
+    assert result.status == "inconclusive"
+    assert not result.certified
     assert result.sample.value == 0.0
 
 

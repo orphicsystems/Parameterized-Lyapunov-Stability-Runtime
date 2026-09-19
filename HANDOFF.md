@@ -26,6 +26,18 @@ packages and does not absorb their domains.
   the Rust side rather than returned as a bignum or wrapped. Public
   commit is `statement_id`, `held`, `statement_digest` only. Host
   callback attached; SP1 prover not bound. Status `NOT_CHECKED`.
+- Runtime status vocabulary `runtime-status-v1` (`lyapunov.statuses`).
+  `verdict()` returns a code, not a bare boolean, so a monitor keys on an
+  enumerated outcome rather than on an exception message. A numerical
+  resolution floor sits under the decrease: `max eig(M)` is read off a
+  matrix float64 arithmetic built, and below the error of that
+  construction its sign is rounding, so the answer is
+  `NUMERICAL_INCONCLUSIVE`. `MIN_DECREASE_MARGIN` stays frozen at `0.0`;
+  the floor is the arithmetic's, and a caller's `required_margin` may only
+  tighten. `MODEL_MISMATCH`, `STALE_STATE`, `INVALID_SENSOR_DATA`,
+  `CERTIFICATE_EXPIRED` and `RUNTIME_FAULT` are refused by name: each
+  needs a sensor or a clock, and this package has neither.
+  See `docs/RUNTIME-STATUS-v1.md`.
 - Reference plants: Hurwitz pair, unstable pair (solve must refuse),
   discrete contraction, two-vertex affine coupling LPV.
 - Cross-reference runner against JSPT published matrices
@@ -50,6 +62,29 @@ certificate on it says something about that matrix.
 In development. `results/cross_reference.json` records
 `confirmed_out_of_development: false`. Do not treat a green pytest
   or a written results file as a release.
+
+Current instrument state: 219 Python tests, 16 Rust tests, 60/60
+mutations caught, 8 metamorphic properties clean, 99.15% branch coverage.
+
+## Open decisions, blocking a v0.1 tag
+
+Two, both the owner's to make. Neither is a code change.
+
+1. Are the refuse codes in v0.1 or v0.2? `claim-codes-v1`,
+   `companion-record-v1` and now `runtime-status-v1` are all public
+   surface that consumers pin. A tag that ships the evaluator without them
+   ships a surface that has to break to add them.
+2. Does `confirmed_out_of_development` flip? `docs/DEVELOPMENT.md` lists
+   what that requires; every technical item on that list is now met, so
+   what remains is the recorded decision that no further first-release
+   identity will change.
+
+Out of scope until those are answered, and noted so they are not
+mistaken for oversights: an ISS / disturbance-aware decrease
+(`xdot = A(theta) x + E w`) is new certificate mathematics, not a status
+or a tolerance, and belongs after the freeze rather than inside it. An
+immutable certificate artifact and an offline/online split are host
+concerns that the companion record already gives a place to attach to.
 
 ## Not delivered
 

@@ -16,7 +16,9 @@ CLF synthesizer.
 - Accepting `A = J_f(x*)` from JSPT as a matrix, not computing it.
 - Constant and affine quadratic certificates `V(x) = x^T P(theta) x`.
 - Continuous and discrete Lyapunov equations on small dense plants.
-- Runtime evaluation of V and the decrease form at `(x, theta, theta_dot)`.
+- Runtime evaluation of V and the decrease form at `(x, theta, theta_dot)`,
+  reported as a `runtime-status-v1` code with the float64 resolution of the
+  decrease attached. See [RUNTIME-STATUS-v1.md](RUNTIME-STATUS-v1.md).
 - Vertex checks on a declared parameter box.
 - Chart invariance of the scalar V and the scalar decrease.
 
@@ -33,6 +35,13 @@ CLF synthesizer.
   `proof_status` stays `NOT_CHECKED`. See
   [DISCRETE-GUEST-v1.md](DISCRETE-GUEST-v1.md).
 - Importing `sensitivity` and becoming a second Jacobian package.
+- Operational statuses that need a sensor or a clock: `MODEL_MISMATCH`,
+  `STALE_STATE`, `INVALID_SENSOR_DATA`, `CERTIFICATE_EXPIRED`,
+  `RUNTIME_FAULT`. A monitor composes those around a verdict; this package
+  refuses them by name.
+- Disturbance-aware / ISS decrease, `xdot = A(theta) x + E w`. That is new
+  certificate mathematics rather than a tolerance or a status, and it is
+  not in the first release.
 
 A common quadratic that holds at every vertex of an affine plant is a
 sufficient LPV test. It is conservative. The first release reports

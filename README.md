@@ -47,13 +47,40 @@ See [docs/FIGURES.md](docs/FIGURES.md).
 | --- | --- |
 | Certificate structure | `V(x, theta) = x^T P(theta) x` with constant or affine `P`. |
 | Lyapunov equation | Solve `A^T P + P A + Q = 0` or `A^T P A - P + Q = 0` on small dense plants. |
-| Runtime evaluation | Return `V` and the decrease form at a live `(x, theta, theta_dot)`. |
+| Runtime evaluation | Return `V`, the decrease form, and a `runtime-status-v1` code at a live `(x, theta, theta_dot)`. |
 | Vertex checks | Test a common quadratic at every corner of a declared parameter box. |
 | Chart invariance | `V'(Tx) = V(x)` after pushing `P` by solves, not inverses. |
 | Sibling cross-reference | Copy published JSPT matrices; record refuse or sample. |
 
 Spectrum is a diagnostic. A Hurwitz matrix without a P is not a
 certificate. Trajectory finite differences of V are not a certificate.
+
+## What one evaluation says
+
+`verdict()` returns a code from a frozen vocabulary, not a bare boolean:
+
+| code | meaning |
+| --- | --- |
+| `CERTIFIED_WITH_MARGIN` | negative definite here, resolvably, with room |
+| `MARGIN_LOW` | negative definite, but close to the arithmetic's floor or short of a declared margin |
+| `NOT_CERTIFIED` | `V` resolvably does not decrease at this sample |
+| `DECREASE_NOT_DEFINITE` | the form is not negative definite, yet this sample decreases |
+| `NUMERICAL_INCONCLUSIVE` | the decrease is smaller than the float64 error in computing it |
+| `OUTSIDE_PARAMETER_BOX` | `theta` or `theta_dot` is outside the declared box; no sample is produced |
+| `OUTSIDE_LEVEL_SET` | `V(x)` exceeds a declared level |
+| `CERTIFICATE_NOT_POSITIVE` | `P` is not positive definite here |
+
+`NUMERICAL_INCONCLUSIVE` exists because certifying on the sign of
+`max eig(M)` alone certifies rounding: a decrease of `-2e-14` and one of
+`-2` read the same to a sign test. The floor is the arithmetic's own,
+scaled by `A` and `P`, so the same plant in millimetres and in metres gets
+the same answer. It is not a safety margin; a caller declares one with
+`required_margin`, and a declared margin may only tighten.
+
+A deployed monitor also needs `MODEL_MISMATCH`, `STALE_STATE`,
+`INVALID_SENSOR_DATA`, `CERTIFICATE_EXPIRED` and `RUNTIME_FAULT`. Each
+needs a sensor or a clock, this package has neither, and each is refused
+by name. See [docs/RUNTIME-STATUS-v1.md](docs/RUNTIME-STATUS-v1.md).
 
 ## Install and run
 

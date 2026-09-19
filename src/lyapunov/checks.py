@@ -104,15 +104,24 @@ def check_decrease(
     dummy = np.ones(plant.dim)
     sample = evaluate(plant, certificate, dummy, theta=theta, theta_dot=theta_dot)
     residual = sample.max_decrease + atol
-    passed = sample.min_P > 0.0 and sample.max_decrease < -MIN_DECREASE_MARGIN - atol
+    # The same floor ``verdict`` applies, for the same reason: below the
+    # float64 resolution of forming M the sign of max eig(M) is rounding,
+    # not a decrease. ``atol`` stacks on top and may only tighten further.
+    floor = max(MIN_DECREASE_MARGIN, sample.resolution) + atol
+    passed = sample.min_P > 0.0 and sample.max_decrease < -floor
     return CheckResult(
         name=f"decrease:{plant.name}:{certificate.name}",
         passed=passed,
         residual=residual,
         details=(
-            f"min eig(P)={sample.min_P:.3e}, max eig(M)={sample.max_decrease:.3e}"
+            f"min eig(P)={sample.min_P:.3e}, max eig(M)={sample.max_decrease:.3e}, "
+            f"resolution={sample.resolution:.3e}"
         ),
-        extra={"min_P": sample.min_P, "max_decrease": sample.max_decrease},
+        extra={
+            "min_P": sample.min_P,
+            "max_decrease": sample.max_decrease,
+            "resolution": sample.resolution,
+        },
         claim=SAMPLE_DECREASE,
     )
 

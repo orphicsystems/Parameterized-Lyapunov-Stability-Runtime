@@ -370,7 +370,7 @@ def test_the_public_surface_is_sorted_and_matches_what_is_imported():
     submodules = {
         "benchmarks", "certificates", "charts", "checks", "claims", "constitution",
         "discrete_guest", "equation", "host_callback", "linalg", "plants", "record",
-        "reference_plants", "reports", "runtime",
+        "reference_plants", "reports", "runtime", "statuses",
     }
     undeclared = public - set(lyapunov.__all__) - submodules
     assert not undeclared, f"public but not in __all__: {sorted(undeclared)}"
@@ -474,3 +474,41 @@ def test_the_declared_plant_is_declared_and_not_derived():
     assert "not a Jacobian" in record["plant"]["declared"].lower() or (
         "Jacobian" in record["plant"]["declared"]
     )
+
+
+# --- runtime-status-v1: the doc and the vocabulary are one thing ---------
+
+
+def test_the_status_doc_lists_every_status_this_package_can_emit():
+    from lyapunov.statuses import HOST_OWNED_STATUSES, RUNTIME_STATUSES
+
+    doc = (ROOT / "docs" / "RUNTIME-STATUS-v1.md").read_text(encoding="utf-8")
+    for code in sorted(RUNTIME_STATUSES):
+        assert f"`{code}`" in doc, f"{code} is emitted but not documented"
+    for code in sorted(HOST_OWNED_STATUSES):
+        assert f"`{code}`" in doc, f"{code} is refused but the refusal is not documented"
+
+
+def test_the_status_doc_does_not_invent_a_status_the_code_cannot_emit():
+    import re
+
+    import lyapunov
+    from lyapunov import constitution
+    from lyapunov.statuses import HOST_OWNED_STATUSES, RUNTIME_STATUSES
+
+    doc = (ROOT / "docs" / "RUNTIME-STATUS-v1.md").read_text(encoding="utf-8")
+    known = (
+        set(RUNTIME_STATUSES)
+        | set(HOST_OWNED_STATUSES)
+        | {name for name in dir(lyapunov) if name.isupper()}
+        | {name for name in dir(constitution) if name.isupper()}
+    )
+    for candidate in set(re.findall(r"`([A-Z][A-Z_]{4,})`", doc)):
+        assert candidate in known, f"the doc names {candidate}, which no code defines"
+
+
+def test_the_status_doc_states_the_frozen_version():
+    from lyapunov.statuses import RUNTIME_STATUS_VERSION
+
+    doc = (ROOT / "docs" / "RUNTIME-STATUS-v1.md").read_text(encoding="utf-8")
+    assert RUNTIME_STATUS_VERSION in doc

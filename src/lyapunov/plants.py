@@ -112,13 +112,37 @@ class AffinePlant:
     def n_parameters(self) -> int:
         return len(self.terms)
 
+    def theta_in_box(self, theta: ArrayLike) -> bool:
+        """Is this ``theta`` inside the declared box?
+
+        The predicate and the refusal share one comparison on purpose. A
+        runtime that reports OUTSIDE_PARAMETER_BOX rather than raising must
+        not be answering a slightly different question from the one
+        ``require_theta`` asks.
+        """
+        value = as_vector(theta, "theta")
+        if value.size != self.n_parameters:
+            return False
+        return not bool(
+            np.any(value < self.theta_min - 1e-15) or np.any(value > self.theta_max + 1e-15)
+        )
+
+    def rate_in_box(self, theta_dot: ArrayLike) -> bool:
+        """Is this ``theta_dot`` inside the declared rate box?"""
+        value = as_vector(theta_dot, "theta_dot")
+        if value.size != self.n_parameters:
+            return False
+        return not bool(
+            np.any(value < self.rate_min - 1e-15) or np.any(value > self.rate_max + 1e-15)
+        )
+
     def require_theta(self, theta: ArrayLike) -> Array:
         value = as_vector(theta, "theta")
         if value.size != self.n_parameters:
             raise ValueError(
                 f"{self.name}: expected {self.n_parameters} parameters, got {value.size}"
             )
-        if np.any(value < self.theta_min - 1e-15) or np.any(value > self.theta_max + 1e-15):
+        if not self.theta_in_box(value):
             raise ValueError(f"{self.name}: theta is outside the declared box")
         return value
 
@@ -128,7 +152,7 @@ class AffinePlant:
             raise ValueError(
                 f"{self.name}: expected {self.n_parameters} rates, got {value.size}"
             )
-        if np.any(value < self.rate_min - 1e-15) or np.any(value > self.rate_max + 1e-15):
+        if not self.rate_in_box(value):
             raise ValueError(f"{self.name}: theta_dot is outside the declared rate box")
         return value
 

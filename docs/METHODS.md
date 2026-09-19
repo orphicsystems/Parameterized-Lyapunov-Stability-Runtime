@@ -37,7 +37,22 @@ Delta V(x, theta) = x^T ( A(theta)^T P(theta) A(theta) - P(theta) ) x.
 ```
 
 A sample is certified when P is positive definite and the decrease matrix
-is negative definite. The origin is certified with V = 0 and decrease = 0.
+is negative definite by more than the float64 resolution of forming it.
+
+That last clause is not a safety margin. `max eig(M)` is read off a matrix
+floating-point arithmetic built, so below the error in that construction
+its sign is rounding rather than a decrease, and an instrument that reads
+only the sign certifies noise at every scale alike. The size is returned by
+`decrease_resolution` and carried on every `CertificateSample`; the verdict
+is `NUMERICAL_INCONCLUSIVE` underneath it, and `MIN_DECREASE_MARGIN` stays
+`0.0`. A caller may declare a `required_margin` of its own, which may only
+tighten. See [RUNTIME-STATUS-v1.md](RUNTIME-STATUS-v1.md) for the derivation
+and the full status vocabulary.
+
+The origin of a decreasing plant is certified with V = 0 and decrease = 0.
+The origin of a *marginal* plant is not: with a skew-symmetric A and
+`P = I` the decrease matrix is exactly zero, and exactly zero is inside the
+resolution at any scale, so the answer is a refusal.
 
 ## Lyapunov equation
 
@@ -117,6 +132,24 @@ they supply is usually larger than the one the instrument made.
 and `AUTHORIZED` are listed in `claims.FORBIDDEN_CLAIMS` and refused by the
 `CheckResult` constructor, so the prohibition is executable and not only
 written down here.
+
+## What one evaluation says, as a code
+
+`verdict()` returns a code from `runtime-status-v1` (`lyapunov.statuses`),
+so a monitor keys on an enumerated outcome rather than on an exception
+message or a bare boolean: `CERTIFIED_WITH_MARGIN`, `MARGIN_LOW`,
+`NOT_CERTIFIED`, `DECREASE_NOT_DEFINITE`, `NUMERICAL_INCONCLUSIVE`,
+`OUTSIDE_PARAMETER_BOX`, `OUTSIDE_LEVEL_SET`, `CERTIFICATE_NOT_POSITIVE`.
+`Verdict.status` is the coarse bucket, derived from the code so the two
+cannot drift.
+
+The vocabulary stops where this package's knowledge does.
+`MODEL_MISMATCH`, `STALE_STATE`, `INVALID_SENSOR_DATA`,
+`CERTIFICATE_EXPIRED` and `RUNTIME_FAULT` are what a deployed monitor also
+needs, and every one of them requires a sensor, a clock, or an observation
+of the plant. This package receives numbers. `statuses.require_status`
+refuses each by name with the reason, so the boundary is executable rather
+than only written down here.
 
 ## The parameter rate
 

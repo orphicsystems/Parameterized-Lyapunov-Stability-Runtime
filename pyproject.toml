@@ -31,5 +31,5 @@ precision = 2
 # A ratchet, not a target. Raise it when coverage rises; never lower it to
 # make a change fit. The remaining gap is accounted for in
 # docs/DEVELOPMENT.md and is defensive code that cannot fire.
-fail_under = 98.8
+fail_under = 99.1
 show_missing = true
