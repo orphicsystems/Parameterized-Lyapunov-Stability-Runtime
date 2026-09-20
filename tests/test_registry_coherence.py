@@ -953,13 +953,17 @@ def test_line_endings_are_normalised_so_the_gate_does_not_rely_on_an_accident():
 
 
 def test_the_handoff_states_that_a_consumer_pins_this_source():
-    """PLSR is consumed by CIW, which checks the installed runtime's source
-    against a pinned manifest. A contributor who does not know that will push
-    a green change and break a consumer that had no warning.
+    """PLSR is consumed by CIW, which pins a commit and checks the installed
+    runtime's source against a manifest.
+
+    A contributor needs both halves of that: a consumer is running a snapshot,
+    so a fix here is not a fix for them until they re-pin -- and equally, the
+    pin is what lets this repository be developed in isolation without
+    coordinating every push.
     """
     handoff = (ROOT / "HANDOFF.md").read_text(encoding="utf-8")
-    for required in ("Computational-Instrumentation-Workbench",
-                     "source", "re-pin"):
+    for required in ("Computational-Instrumentation-Workbench", "source",
+                     "re-pin", "in isolation"):
         assert required in handoff, f"HANDOFF.md does not state: {required}"
 
 

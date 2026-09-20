@@ -20,18 +20,25 @@ model, evaluate an explicit sample, inspect the saved evidence, replay it.
 
 That changes the governing constraint on everything below.
 
-### Any source change breaks the consumer until it re-pins
+### Develop here in isolation; adoption is the consumer's decision
 
-CIW's adapter rejects a runtime whose source does not match its pinned
-manifest. An equivalent wheel is accepted; a different source is not. So a
-change here is no longer free even when every gate is green:
+This repository is developed on its own, and that is deliberate. CIW's adapter
+pins a commit and checks the installed runtime's source against a manifest, so
+a push here does not oblige CIW to do anything -- it keeps running the commit
+it pinned until it chooses to adopt a newer one. There is no need to batch
+changes and no reason to hold a good one back.
 
-1. Land the change and get all gates green (below).
-2. Tell CIW the new commit so it can re-pin and re-run its own 10 CI jobs.
-3. A change that moves a boundary vocabulary is a coordinated release, not a
-   push. CIW names each boundary and version explicitly.
+What the pin does mean:
 
-Batch changes rather than trickling them. Every push is a re-pin for someone.
+1. A consumer is running a snapshot. A bug fixed here is not fixed for them
+   until they re-pin, so say so when a fix matters to them.
+2. Adoption is a CIW-side action: re-pin the commit, re-run their own 10 CI
+   jobs. Nothing in this repository can or should trigger it.
+3. The one thing that is not free is a **boundary vocabulary**. Those five
+   versions below are the contract a re-pin is checked against. Adding a code
+   is a new version; changing what an existing code MEANS stays forbidden
+   outright, because a consumer on an older pin would read new data with old
+   semantics and never find out.
 
 ### The boundaries CIW depends on
 
