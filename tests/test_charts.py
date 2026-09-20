@@ -61,3 +61,51 @@ def test_a_refused_pushforward_names_the_pushed_matrix_not_the_declared_one():
     assert "P'" in str(caught.value), (
         f"the refusal must name the pushed matrix; got {caught.value}"
     )
+
+
+def test_a_mild_chart_preserves_the_conclusion_and_a_spreading_one_may_not():
+    """The deterministic witness for the chart-conclusion law.
+
+    A congruence preserves inertia exactly in real arithmetic, so the SIGN of
+    the decrease cannot change. How well float64 can RESOLVE that sign can:
+    ``P' = T^-T P T^-1`` spreads the spectrum of ``M``, and the resolution
+    floor scales with ``max|M'|`` while the smallest eigenvalue need not move
+    at all. So a chart may cost a certificate its resolvability. It may never
+    invert the conclusion.
+
+    ``tools/property_sweep.py`` covers the scales and condition numbers this
+    single case cannot; this fixture is the witness.
+    """
+    import numpy as np
+
+    from lyapunov.certificates import quadratic
+    from lyapunov.charts import LinearChart, push_certificate, push_plant
+    from lyapunov.plants import constant_plant
+    from lyapunov.runtime import verdict
+
+    CERTIFYING = {"CERTIFIED_WITH_MARGIN", "MARGIN_LOW"}
+    cert = quadratic(np.diag([2.0, 1.0]), name="P")
+    x = np.array([0.7, -0.3])
+
+    # a mild, well aligned chart: the conclusion is preserved exactly
+    stable = constant_plant(np.diag([-1.0, -2.0]), name="stable")
+    mild = LinearChart(name="mild", T=np.array([[1.0, 0.25], [-0.1, 1.0]]))
+    before = verdict(stable, cert, x)
+    after = verdict(push_plant(stable, mild), push_certificate(cert, mild), mild.T @ x)
+    assert before.code == after.code == "CERTIFIED_WITH_MARGIN"
+
+    # a violation stays a violation, and never becomes a certificate
+    violating = constant_plant(np.diag([-1.0, 0.5]), name="violating")
+    growing = np.array([0.0, 1.0])
+    here = verdict(violating, cert, growing)
+    there = verdict(push_plant(violating, mild), push_certificate(cert, mild),
+                    mild.T @ growing)
+    assert here.code == "NOT_CERTIFIED"
+    assert there.code not in CERTIFYING, "a chart must not manufacture a certificate"
+
+    # a spectrum-spreading chart may cost resolvability -- that is allowed,
+    # and it must still not invert
+    spreading = LinearChart(name="spreading", T=np.diag([1.0, 1e-4]))
+    pushed = verdict(push_plant(stable, spreading), push_certificate(cert, spreading),
+                     spreading.T @ x)
+    assert pushed.code != "NOT_CERTIFIED", "inertia is preserved; the sign cannot flip"

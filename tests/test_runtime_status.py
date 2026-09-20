@@ -513,18 +513,139 @@ def test_an_overflowing_x_still_reaches_the_right_conclusion():
 
 
 def test_the_state_scale_is_a_power_of_two_so_the_rescale_is_exact():
-    from lyapunov.runtime import _state_scale
+    from lyapunov.runtime import _state_scale_exponent
 
     for peak in (1.0, 3.7, 1e-320, 5e-324, 1e160, 1e308, np.finfo(float).max):
         x = np.array([peak, peak / 3.0])
-        s = _state_scale(x)
-        assert np.isfinite(s) and s > 0.0, peak
-        mantissa, exponent = np.frexp(s)
-        assert mantissa == 0.5, f"{s!r} is not a power of two"
-        # dividing by a power of two loses nothing
-        assert np.all((x / s) * s == x), peak
-        assert 1.0 <= float(np.max(np.abs(x / s))) < 2.0, peak
-    assert _state_scale(np.zeros(2)) == 1.0
+        e = _state_scale_exponent(x)
+        scale = float(np.ldexp(1.0, e))
+        assert np.isfinite(scale) and scale > 0.0, peak
+        assert np.frexp(scale)[0] == 0.5, f"{scale!r} is not a power of two"
+        assert np.all((x / scale) * scale == x), peak      # nothing is lost
+        assert 1.0 <= float(np.max(np.abs(x / scale))) < 2.0, peak
+
+
+def test_zero_is_handled_without_consulting_frexp():
+    # frexp(0) returns (0.0, 0); the zero state takes its own branch so no
+    # part of the scaling depends on that.
+    from lyapunov.runtime import _state_scale_exponent
+
+    assert _state_scale_exponent(np.zeros(2)) == 0
+    sample = evaluate(constant_plant(np.diag([-1.0, -1.0]), name="s"), I2, [0.0, 0.0])
+    assert sample.state_scale == 1.0
+    assert sample.scaled_value == 0.0
+    assert not sample.value_out_of_range
+
+
+def test_a_state_at_the_largest_double_does_not_silently_become_the_origin():
+    # 2**frexp(peak)[1] OVERFLOWS for a peak near the largest finite double,
+    # and an infinite scale divides the state to exactly zero -- classifying
+    # the origin while claiming to classify the sample.
+    from lyapunov.runtime import _state_scale_exponent
+
+    x = np.array([np.finfo(float).max, np.finfo(float).max])
+    assert np.isfinite(float(np.ldexp(1.0, _state_scale_exponent(x))))
+    sample = evaluate(constant_plant(np.diag([-1.0, -1.0]), name="s"), I2, x)
+    assert sample.scaled_value > 0.0, "the scaled state must not be the origin"
+
+
+def test_the_extremes_stay_distinguishable_from_zero():
+    stable = constant_plant(np.diag([-1.0, -1.0]), name="s")
+    for peak in (np.finfo(float).max, 5e-324, np.finfo(float).tiny):
+        sample = evaluate(stable, I2, [peak, peak])
+        assert sample.scaled_value > 0.0, peak
+        assert sample.scaled_decrease < 0.0, peak
+        mantissa, _ = sample.value_mantissa_exponent()
+        assert mantissa != 0.0, peak
+    origin = evaluate(stable, I2, [0.0, 0.0])
+    assert origin.scaled_value == 0.0
+    assert origin.value_mantissa_exponent()[0] == 0.0
+
+
+@pytest.mark.parametrize("exponent", [-1060, -600, -100, -1, 0, 1, 100, 600, 1020])
+def test_scaling_the_state_by_a_power_of_two_never_changes_the_code(exponent):
+    """The property the whole scaling exists to guarantee."""
+    factor = float(np.ldexp(1.0, exponent))
+    cases = [
+        (constant_plant(np.diag([-1.0, -1.0]), name="stable"), [1.0, 0.5]),
+        (constant_plant(np.diag([-1.0, 0.5]), name="indefinite"), [1.0, 0.0]),
+        (constant_plant(np.diag([-1.0, 0.5]), name="indefinite"), [0.0, 1.0]),
+        (constant_plant(_noisy(1.0, 1e-17), name="under-the-floor"), [1.0, 0.0]),
+    ]
+    for plant, x in cases:
+        base = verdict(plant, I2, x)
+        scaled = verdict(plant, I2, [value * factor for value in x])
+        assert base.code == scaled.code, (plant.name, x, exponent)
+
+
+@pytest.mark.parametrize("exponent", [-1000, -300, 0, 300, 1000])
+def test_the_sign_of_the_scalar_decrease_survives_every_exponent(exponent):
+    factor = float(np.ldexp(1.0, exponent))
+    indefinite = constant_plant(np.diag([-1.0, 0.5]), name="indefinite")
+    decreasing = evaluate(indefinite, I2, [1.0 * factor, 0.0])
+    growing = evaluate(indefinite, I2, [0.0, 1.0 * factor])
+    assert decreasing.scaled_decrease < 0.0, exponent
+    assert growing.scaled_decrease > 0.0, exponent
+    assert decreasing.decrease_mantissa_exponent()[0] < 0.0
+    assert growing.decrease_mantissa_exponent()[0] > 0.0
+
+
+def test_an_unbalanced_state_keeps_the_conclusion_its_exact_arithmetic_has():
+    """Tiny components underflow after normalisation. They must not matter.
+
+    ``M = diag(-2, +1)``: the positive direction only reaches the scalar
+    through the small component, so if normalisation could silently flip the
+    answer this is where it would. Checked against the exact rational sign.
+    """
+    from fractions import Fraction
+
+    indefinite = constant_plant(np.diag([-1.0, 0.5]), name="indefinite")
+    for big, small in [(1.0, 1.0), (1.0, 1e-8), (1.0, 1e-160), (1.0, 1e-300),
+                       (1e300, 1.0), (1e300, 1e150), (1e-300, 1e-320),
+                       (1e-8, 1.0), (1e-160, 1.0)]:
+        exact = -2 * Fraction(big) ** 2 + 1 * Fraction(small) ** 2
+        exact_sign = (exact > 0) - (exact < 0)      # never float(): it overflows
+        computed = evaluate(indefinite, I2, [big, small]).scaled_decrease
+        assert int(np.sign(computed)) == exact_sign, (big, small)
+
+
+def test_the_mantissa_exponent_form_is_exact_where_the_float_field_is_not():
+    stable = constant_plant(np.diag([-1.0, -1.0]), name="stable")
+    for x in ([1e200, 1e200], [1e-200, 1e-200], [1.0, 1.0]):
+        sample = evaluate(stable, I2, x)
+        mantissa, exponent = sample.value_mantissa_exponent()
+        assert 0.5 <= abs(mantissa) < 1.0
+        if not sample.value_out_of_range:
+            assert float(np.ldexp(mantissa, exponent)) == pytest.approx(sample.value)
+    # and where the float field gave up, the pair still carries the magnitude
+    overflowed = evaluate(stable, I2, [1e200, 1e200])
+    assert not np.isfinite(overflowed.value)
+    assert overflowed.value_mantissa_exponent()[1] > 1024
+    underflowed = evaluate(stable, I2, [1e-200, 1e-200])
+    assert underflowed.value == 0.0
+    assert underflowed.value_mantissa_exponent()[1] < -1024
+
+
+def test_numerical_overflow_still_covers_the_form_arithmetic():
+    """State-amplitude overflow is gone; matrix overflow is not.
+
+    The scaling solves overflow coming from x. It does nothing about an
+    extreme A, P, P_rate, or a discrete A^T P A, and NUMERICAL_OVERFLOW must
+    stay reachable for those.
+    """
+    reached = set()
+    reached.add(verdict(constant_plant(np.diag([-1e200, -1e200]), name="A"),
+                        quadratic(np.eye(2) * 1e200, name="P"), [1.0, 1.0]).code)
+    reached.add(verdict(constant_plant(np.diag([0.5, 0.5]) * 1e200, name="A", time="discrete"),
+                        quadratic(np.eye(2) * 1e200, name="P"), [1.0, 1.0]).code)
+    assert reached == {NUMERICAL_OVERFLOW}
+    from lyapunov.equation import decrease_matrix
+    from lyapunov.linalg import NumericalOverflow
+
+    largest = float(np.finfo(float).max)
+    with pytest.raises(NumericalOverflow):
+        decrease_matrix(np.eye(2), np.eye(2) * (largest / 4.0),
+                        P_rate=np.eye(2) * largest)
 
 
 def test_the_level_comparison_is_exact_through_the_scaling():
@@ -540,103 +661,6 @@ def test_the_level_comparison_is_exact_through_the_scaling():
     ]
     for x, level, expected in cases:
         assert verdict(stable, I2, x, level=level).code == expected, (x, level)
-
-
-def test_a_state_at_dbl_max_does_not_silently_become_the_origin():
-    # 2**frexp(peak)[1] OVERFLOWS for a peak near DBL_MAX, and an infinite
-    # scale divides the state to exactly zero -- classifying the origin while
-    # claiming to classify the sample. The scale is 2**(e-1) for that reason.
-    from lyapunov.runtime import _state_scale
-
-    x = np.array([np.finfo(float).max, np.finfo(float).max])
-    assert np.isfinite(_state_scale(x))
-    sample = evaluate(constant_plant(np.diag([-1.0, -1.0]), name="s"), I2, x)
-    assert sample.scaled_value > 0.0, "the scaled state must not be the origin"
-
-
-def test_a_non_finite_input_is_still_the_caller_s_error():
-    # NumericalOverflow means the arithmetic ran out although the inputs
-    # were finite. A non-finite input is a different thing and still raises.
-    with pytest.raises(ValueError, match="must be finite"):
-        verdict(constant_plant([[-1.0, np.inf], [0.0, -1.0]], name="bad"), I2, [1.0, 1.0])
-    with pytest.raises(ValueError, match="x must be finite"):
-        verdict(constant_plant(np.diag([-1.0, -1.0]), name="ok"), I2, [1.0, np.nan])
-
-
-@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -float("inf"), "0.5", True])
-def test_a_level_that_would_disable_the_gate_is_refused(bad):
-    # level=nan made ``sample.value > level`` false for every sample, so the
-    # level gate silently vanished and the verdict came back certified.
-    plant = constant_plant(np.diag([-1.0, -1.0]), name="d")
-    with pytest.raises(ValueError, match="level must be"):
-        verdict(plant, I2, [1.0, 1.0], level=bad)
-    # a real level still excludes, and None still means no level
-    assert verdict(plant, I2, [1.0, 1.0], level=1.0).code == OUTSIDE_LEVEL_SET
-    assert verdict(plant, I2, [1.0, 1.0], level=None).code == CERTIFIED_WITH_MARGIN
-
-
-# --- the factor is a knob that may only tighten --------------------------
-
-
-@pytest.mark.parametrize("bad", [0.999, 0.0, -1.0, float("nan"), float("inf"), True, "8"])
-def test_the_resolution_factor_may_only_tighten(bad):
-    with pytest.raises(ValueError, match="factor must be"):
-        decrease_resolution(np.eye(2), np.eye(2), factor=bad)
-
-
-def test_the_shipped_factor_adds_no_generic_headroom():
-    from lyapunov.constitution import DECREASE_RESOLUTION_FACTOR
-
-    assert DECREASE_RESOLUTION_FACTOR == 1.0
-    A, P = np.diag([-1.0, -2.0]), np.eye(2)
-    assert decrease_resolution(A, P, factor=1.0) == decrease_resolution(A, P)
-    assert decrease_resolution(A, P, factor=4.0) == pytest.approx(
-        4.0 * decrease_resolution(A, P)
-    )
-
-
-def test_the_floor_grows_with_the_dimension_rather_than_with_a_flat_factor():
-    # The old formation term was O(n) under a flat multiplier of 8, which
-    # crossed the derived O(n^2) worst case at n = 16 and sat below it
-    # after that. verdict has no dimension cap, so the crossing was real.
-    previous = 0.0
-    for n in (2, 4, 8, 16, 32):
-        current = decrease_resolution(np.eye(n), np.eye(n))
-        assert current > previous
-        previous = current
-    small = decrease_resolution(np.eye(2), np.eye(2))
-    large = decrease_resolution(np.eye(32), np.eye(32))
-    assert large / small > 32.0, "the floor must grow faster than linearly in n"
-
-
-def test_the_bound_says_nothing_once_the_dimension_exhausts_float64():
-    from lyapunov.equation import _gamma
-
-    u = 0.5 * float(np.finfo(float).eps)
-    assert _gamma(4.0, u) == pytest.approx(4.0 * u, rel=1e-9)
-    assert _gamma(1.0 / u, u) == float("inf")
-    assert _gamma(1e30, u) == float("inf")
-
-
-def test_decrease_matrix_itself_refuses_a_form_that_left_float64():
-    """The guard in ``decrease_matrix``, pinned where it is load bearing.
-
-    ``verdict`` would reach NUMERICAL_OVERFLOW anyway, because the scalar
-    check downstream catches the infinities too. But ``decrease_matrix`` is
-    a frozen public name that ``check_equation_residual`` and
-    ``check_spectrum_agrees_with_certificate`` call directly, and they get
-    a matrix of infinities rather than a refusal if it does not check.
-    """
-    from lyapunov.linalg import NumericalOverflow
-
-    huge = np.diag([1e200, 1e200])
-    for time in ("continuous", "discrete"):
-        with pytest.raises(NumericalOverflow, match="decrease form is not finite"):
-            decrease_matrix(huge, np.eye(2) * 1e200, time=time)
-    # and a finite result is returned unchanged
-    assert np.allclose(
-        decrease_matrix(np.diag([-1.0, -2.0]), np.eye(2)), np.diag([-2.0, -4.0])
-    )
 
 
 def test_a_negative_declared_level_excludes_every_sample():
@@ -672,3 +696,57 @@ def test_a_reported_value_that_underflowed_is_recorded_as_out_of_range():
     ordinary = evaluate(stable, I2, [1.0, 1.0])
     assert ordinary.value == pytest.approx(2.0)
     assert not ordinary.value_out_of_range
+
+
+# --- knobs that may only tighten, and the bound's own limits -------------
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -float("inf"), "0.5", True])
+def test_a_level_that_would_disable_the_gate_is_refused(bad):
+    # level=nan made ``sample.value > level`` false for every sample, so the
+    # level gate silently vanished and the verdict came back certified.
+    plant = constant_plant(np.diag([-1.0, -1.0]), name="d")
+    with pytest.raises(ValueError, match="level must be"):
+        verdict(plant, I2, [1.0, 1.0], level=bad)
+    assert verdict(plant, I2, [1.0, 1.0], level=1.0).code == OUTSIDE_LEVEL_SET
+    assert verdict(plant, I2, [1.0, 1.0], level=None).code == CERTIFIED_WITH_MARGIN
+
+
+@pytest.mark.parametrize("bad", [0.999, 0.0, -1.0, float("nan"), float("inf"), True, "8"])
+def test_the_resolution_factor_may_only_tighten(bad):
+    with pytest.raises(ValueError, match="factor must be"):
+        decrease_resolution(np.eye(2), np.eye(2), factor=bad)
+
+
+def test_the_shipped_factor_adds_no_generic_headroom():
+    from lyapunov.constitution import DECREASE_RESOLUTION_FACTOR
+
+    assert DECREASE_RESOLUTION_FACTOR == 1.0
+    A, P = np.diag([-1.0, -2.0]), np.eye(2)
+    assert decrease_resolution(A, P, factor=1.0) == decrease_resolution(A, P)
+    assert decrease_resolution(A, P, factor=4.0) == pytest.approx(
+        4.0 * decrease_resolution(A, P)
+    )
+
+
+def test_the_floor_grows_with_the_dimension_rather_than_with_a_flat_factor():
+    # The old formation term was O(n) under a flat multiplier of 8, which
+    # crossed the derived O(n^2) worst case at n = 16 and sat below it after
+    # that. verdict has no dimension cap, so the crossing was real.
+    previous = 0.0
+    for n in (2, 4, 8, 16, 32):
+        current = decrease_resolution(np.eye(n), np.eye(n))
+        assert current > previous
+        previous = current
+    small = decrease_resolution(np.eye(2), np.eye(2))
+    large = decrease_resolution(np.eye(32), np.eye(32))
+    assert large / small > 32.0, "the floor must grow faster than linearly in n"
+
+
+def test_the_bound_says_nothing_once_the_dimension_exhausts_float64():
+    from lyapunov.equation import _gamma
+
+    u = 0.5 * float(np.finfo(float).eps)
+    assert _gamma(4.0, u) == pytest.approx(4.0 * u, rel=1e-9)
+    assert _gamma(1.0 / u, u) == float("inf")
+    assert _gamma(1e30, u) == float("inf")

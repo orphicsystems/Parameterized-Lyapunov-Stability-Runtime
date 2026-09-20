@@ -273,6 +273,30 @@ That separates two things an earlier draft confused:
 - **the conclusion itself is unresolved.** `NUMERICAL_OVERFLOW`, and only
   when forming `M` or the scaled scalars leaves float64.
 
+### The scaled representation a consumer should carry
+
+`CertificateSample` reports the evaluation in the form it was computed in,
+not only as a reconstructed physical number:
+
+| field | meaning |
+| --- | --- |
+| `state_scale_exponent` | the authoritative field: the state was divided by `2 ** state_scale_exponent` |
+| `state_scale` | that power of two, for convenience |
+| `scaled_value` | `V` at the scaled state. Always finite |
+| `scaled_decrease` | `x^T M x` at the scaled state. Always finite, and signed |
+| `max_decrease` | `max eig(M)`, a property of the form and not of `x` |
+| `min_P` | `min eig(P)`, which decides `CERTIFICATE_NOT_POSITIVE` |
+| `resolution` | the float64 floor on `max_decrease` at this `A` and `P` |
+| `value`, `decrease` | the reconstructed physical numbers, which may be infinity or zero |
+| `value_out_of_range` | true when those two did not fit, in either direction |
+
+`value_mantissa_exponent()` and `decrease_mantissa_exponent()` return
+`(mantissa, exponent)` with the quantity equal to `mantissa * 2**exponent`.
+They are exact for every state, including the ones where the reconstructed
+field gave up, because `s**2` is never formed -- the exponent is shifted by
+`2 * state_scale_exponent` instead. A consumer that needs the physical
+magnitude should use those rather than the float fields.
+
 A peak near the largest finite double is the trap: `2**frexp(peak)[1]` is the smallest
 power of two at or above the peak, and it OVERFLOWS there. An infinite scale
 divides the state to exactly zero, so the evaluator would classify the
@@ -317,4 +341,5 @@ hidden a skew that was not roundoff.
 
 `RUNTIME_STATUS_VERSION = "runtime-status-v1"`. Adding a code is a new
 version. Changing what a code means is not allowed at all. Consumers pin the
-version and read the code; `status` is convenience, not contract.
+version and read the code together with the three boolean fields; there is
+nothing else in the contract.

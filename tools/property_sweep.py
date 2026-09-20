@@ -15,6 +15,8 @@ charts:
   refusal-stability  a refusal does not depend on an irrelevant rescaling
   status-scale-free  rescaling A and P by powers of two keeps the status
   box-is-exact       box membership agrees with exact rational comparison
+  chart-conclusion   an accepted chart never inverts the conclusion
+  state-scale-free   scaling x by a power of two never changes the verdict
 
 A refusal is a legitimate outcome everywhere: the instrument is allowed to
 say no, and the sweep only requires that when it says yes, the relation
@@ -128,6 +130,87 @@ def prop_chart_invariance(rng: np.random.Generator) -> None:
                 f"{name} moved by {relative:.2e}, allowed {allowed * room:.2e} "
                 f"at cond(T)={float(np.linalg.cond(chart.T)):.2e}"
             )
+
+
+def prop_chart_conclusion(rng: np.random.Generator) -> None:
+    """An accepted chart may cost resolution. It may not invert the conclusion.
+
+    The general property, stated at the strength it actually holds. A
+    congruence preserves inertia exactly in real arithmetic, so the SIGN of
+    the decrease cannot change -- but ``P' = T^-T P T^-1`` has condition about
+    ``cond(T)**2``, so how well float64 can RESOLVE that sign does change.
+    Degrading a certificate to NUMERICAL_INCONCLUSIVE at high conditioning is
+    the instrument being honest about what it can still see, and the sweep
+    found that boundary at cond(T) ~ 2e5 on the first run.
+
+    What must never happen is an inversion: a certificate becoming a
+    violation, or a violation becoming a certificate. Below a conditioning
+    where ``eps * cond(T)**2`` is comfortably small, the code must be
+    preserved exactly.
+    """
+    dim = int(rng.integers(2, 5))
+    time = "continuous" if rng.random() < 0.5 else "discrete"
+    magnitude = float(10.0 ** rng.uniform(-8, 8))
+    plant = constant_plant(stable(rng, dim, time), name="A", time=time)
+    cert = quadratic(spd(rng, dim) * magnitude, name="P")
+    try:
+        chart = LinearChart(name="T", T=invertible(rng, dim))
+        moved_plant = push_plant(plant, chart)
+        moved_cert = push_certificate(cert, chart)
+    except ValueError as exc:
+        raise Skip from exc
+    x = rng.normal(size=dim)
+    here = verdict(plant, cert, x)
+    there = verdict(moved_plant, moved_cert, chart.T @ x)
+    condition = float(np.linalg.cond(chart.T))
+    certifying = {"CERTIFIED_WITH_MARGIN", "MARGIN_LOW"}
+
+    if here.code in certifying and there.code == "NOT_CERTIFIED":
+        raise AssertionError(
+            f"cond(T)={condition:.2e} turned a certificate into a violation: "
+            f"{here.code} -> {there.code}"
+        )
+    if here.code == "NOT_CERTIFIED" and there.code in certifying:
+        raise AssertionError(
+            f"cond(T)={condition:.2e} manufactured a certificate from a "
+            f"violation: {here.code} -> {there.code}"
+        )
+    # Nothing stronger is claimed, and two attempts at a stronger clause
+    # were both refuted by this sweep. Preservation cannot be predicted from
+    # cond(T): a congruence SPREADS the spectrum of M, and what decides
+    # resolvability afterwards is max|M'| against the smallest surviving
+    # eigenvalue, not the chart's condition number. The witness found here
+    # was a discrete draw at cond(T) = 3.1e3 where a certificate with 1.3e13
+    # headroom became NUMERICAL_INCONCLUSIVE: the push took max|A| up 1.9e3
+    # and max|P| up 2.1e6, so the discrete a^2 p term lifted the floor by
+    # 5e12, while max eig(M) moved only from -2.2e5 to -8.0e4. The
+    # instrument refusing there is correct, and no threshold on cond(T)
+    # separates that case from one that survives.
+
+
+def prop_state_scale_free(rng: np.random.Generator) -> None:
+    """Scaling x by any finite power of two must not change the verdict code.
+
+    The property the homogeneous scaling exists to guarantee. Powers of two
+    keep the rescaling exact, so any change is the instrument's.
+    """
+    dim = int(rng.integers(2, 5))
+    time = "continuous" if rng.random() < 0.5 else "discrete"
+    A = stable(rng, dim, time) if rng.random() < 0.7 else rng.normal(size=(dim, dim))
+    plant = constant_plant(A, name="A", time=time)
+    cert = quadratic(spd(rng, dim), name="P")
+    x = rng.normal(size=dim)
+    base = verdict(plant, cert, x)
+    factor = float(np.ldexp(1.0, int(rng.integers(-1000, 1001))))
+    scaled = verdict(plant, cert, x * factor)
+    if base.code != scaled.code:
+        raise AssertionError(
+            f"scaling x by 2**{int(np.log2(factor))} changed the conclusion: "
+            f"{base.code} -> {scaled.code}"
+        )
+    if base.sample.scaled_decrease and scaled.sample.scaled_decrease:
+        if np.sign(base.sample.scaled_decrease) != np.sign(scaled.sample.scaled_decrease):
+            raise AssertionError("the sign of the scalar decrease moved with the scale")
 
 
 def prop_chart_composition(rng: np.random.Generator) -> None:
@@ -317,6 +400,8 @@ PROPERTIES = (
     ("refusal-stability", prop_refusal_stability),
     ("status-scale-free", prop_status_scale_free),
     ("box-is-exact", prop_box_is_exact),
+    ("chart-conclusion", prop_chart_conclusion),
+    ("state-scale-free", prop_state_scale_free),
 )
 
 

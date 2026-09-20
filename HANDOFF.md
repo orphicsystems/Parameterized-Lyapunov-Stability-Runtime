@@ -63,7 +63,7 @@ In development. `results/cross_reference.json` records
 `confirmed_out_of_development: false`. Do not treat a green pytest
   or a written results file as a release.
 
-Current instrument state: 326 Python tests, 16 Rust tests, 82/82
+Current instrument state: 353 Python tests, 16 Rust tests, 86/86
 mutations caught, 9 metamorphic properties clean, 99.20% branch coverage,
 the resolution bound priced against exact rational arithmetic, and an
 independent consumer (`consumer/shadow_monitor.py`) running against the
@@ -189,6 +189,42 @@ can only ever LOOSEN a relative law, so it cannot be a tightening knob;
   LAPACK eigensolver backward error, not a theorem: "no false certification
   in this population, at these dimensions, in this environment" is
   defensible; "factor 1.0 is universally sufficient" is not claimed.
+
+## Third review pass
+
+- **The symmetry contract is `SYMMETRY_FLOOR + SYMMETRY_RELATIVE * ||P||`.**
+  A purely relative test has no guard as `||P||` approaches zero. The floor
+  is the smallest positive normal double -- the bottom of the representable
+  range, not a quantity with units. The window it opens is narrow and
+  recorded: a 30% asymmetry is only admitted once `0.3 * ||P||` falls under
+  the floor, around `7e-308`, where no usable certificate lives. The public
+  justification is the backward-error argument, not an observed ratio.
+- **The scaled representation is exponent-first.** `state_scale_exponent` is
+  the authoritative field, and `value_mantissa_exponent()` /
+  `decrease_mantissa_exponent()` give the physical magnitude exactly for
+  every state, because `s**2` is never formed. The reconstructed `value` and
+  `decrease` remain a convenience that may be infinity or zero, flagged by
+  `value_out_of_range`.
+- **`0.5 * (A + A.T)` became `0.5 * A + 0.5 * A.T`.** The old form overflowed
+  for a matrix near the largest double and handed infinities downstream to be
+  caught there; halving is exact, so the new form cannot overflow. Every
+  generated pin is bit-identical.
+- **The chart-conclusion law is stated at the strength it holds.** Two
+  stronger versions were refuted by the property sweep, the second by a
+  certificate with 1.3e13 headroom under a cond 3.1e3 chart. A congruence
+  spreads the spectrum of `M`: that draw took `max|A|` up 1.9e3 and `max|P|`
+  up 2.1e6, lifting the discrete floor by 5e12 while `max eig(M)` moved only
+  from -2.2e5 to -8.0e4. Refusing there is correct, and no threshold on
+  `cond(T)` separates it from a case that survives. The law is therefore: an
+  accepted chart may cost resolvability, and may never invert the
+  conclusion. A fixture witnesses it; the sweep covers scale and
+  conditioning.
+- **The pilot binds the estimator.** `F R F^T` is necessary and not
+  sufficient: a causal filter adds memory, delay and a new effective state,
+  so a filtered estimate does not satisfy the plant recursion even when the
+  physical state does. The pilot names the three admissible fixes, requires
+  held-out contiguous trajectory blocks rather than shuffled samples, and
+  requires the model artifact to bind the estimator's identity and version.
 
 ## Not done, and why
 

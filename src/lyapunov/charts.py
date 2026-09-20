@@ -77,12 +77,15 @@ def push_certificate(certificate: QuadraticCertificate, chart: LinearChart) -> Q
     # roundoff from the two solves, of order eps*||P'||.
     #
     # This used to project that skew out explicitly, because an ABSOLUTE
-    # SYMMETRY_ATOL refused a chart at condition 2.3 once T was small enough
-    # that P' reached ~1e12 -- the skew grows with the unit scale of T and not
-    # with its conditioning. That was a correct diagnosis treated at the wrong
-    # place: the tolerance is relative now, so eps*||P'|| sits four thousand
-    # times inside it and the projection is dead code. Removing it also stops
-    # this path from hiding a skew that is NOT roundoff.
+    # symmetry tolerance refused a chart at condition 2.3 once T was small
+    # enough that P' reached ~1e12 -- the skew grows with the unit scale of T
+    # and not with its conditioning. That was a correct diagnosis treated at
+    # the wrong place. The public symmetry contract is now
+    # SYMMETRY_FLOOR + SYMMETRY_RELATIVE * ||P||, which is stated in units of
+    # the matrix and therefore admits exactly a backward-error-scale skew --
+    # which is what two backward-stable solves produce. Projecting it out here
+    # would add nothing the contract does not already allow, and would hide a
+    # skew that is NOT backward error.
     primed = require_spd(primed, "P'")
     return QuadraticCertificate(
         name=f"{certificate.name}[{chart.name}]",

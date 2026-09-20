@@ -18,6 +18,20 @@ failing a solve.
 # The value is unchanged at max|P| = 1, so unit-scale behaviour is bit-for-bit
 # what it was, and it now transports to every other scale.
 SYMMETRY_RELATIVE = 1e-12
+
+# The absolute term of the same contract:
+#
+#     ||P - P^T||_max <= SYMMETRY_FLOOR + SYMMETRY_RELATIVE * ||P||_max
+#
+# A purely relative test has no guard where ||P|| approaches zero: the
+# tolerance underflows with it and the condition becomes exact symmetry, which
+# is unreasonably strict for a matrix that has only a handful of bits left.
+# The floor is the smallest positive normal double, so it is the bottom of the
+# representable range rather than a quantity with units -- small enough that
+# it cannot rehabilitate the defect the relative term fixed (at
+# ||P|| ~ 1e-12 a matrix 30% asymmetric is still refused), and large enough
+# that the degenerate end is defined.
+SYMMETRY_FLOOR = 2.2250738585072014e-308
 MIN_DECREASE_MARGIN = 0.0
 MAX_KRONECKER_DIM = 24
 

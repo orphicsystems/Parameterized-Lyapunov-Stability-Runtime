@@ -530,9 +530,9 @@ MUTATIONS: tuple[Mutation, ...] = (
         "67",
         "an overflowing decrease form is refused, never read",
         "src/lyapunov/equation.py",
-        '        return require_finite_result(0.5 * (form + form.T), "the decrease form")\n'
+        '        return require_finite_result(0.5 * form + 0.5 * form.T, "the decrease form")\n'
         "    if time == \"discrete\":",
-        "        return 0.5 * (form + form.T)\n"
+        "        return 0.5 * form + 0.5 * form.T\n"
         "    if time == \"discrete\":",
     ),
     Mutation(
@@ -588,8 +588,8 @@ MUTATIONS: tuple[Mutation, ...] = (
         "75",
         "the symmetry test is relative to the magnitude of the matrix",
         "src/lyapunov/linalg.py",
-        "    tolerance = SYMMETRY_RELATIVE * float(np.max(np.abs(array)))",
-        "    tolerance = SYMMETRY_RELATIVE",
+        "    tolerance = SYMMETRY_FLOOR + SYMMETRY_RELATIVE * float(np.max(np.abs(array)))",
+        "    tolerance = SYMMETRY_FLOOR + SYMMETRY_RELATIVE",
     ),
     Mutation(
         "76",
@@ -616,15 +616,15 @@ MUTATIONS: tuple[Mutation, ...] = (
         "79",
         "the state scale is a power of two, so the rescale is exact",
         "src/lyapunov/runtime.py",
-        "    return float(np.ldexp(1.0, int(np.frexp(peak)[1]) - 1))",
-        "    return peak",
+        "    return int(np.frexp(peak)[1]) - 1",
+        "    return int(np.log2(peak))",
     ),
     Mutation(
         "80",
-        "a state at DBL_MAX must not scale to an infinite divisor",
+        "a state at the largest double must not scale to an infinite divisor",
         "src/lyapunov/runtime.py",
-        "    return float(np.ldexp(1.0, int(np.frexp(peak)[1]) - 1))",
-        "    return float(np.ldexp(1.0, int(np.frexp(peak)[1])))",
+        "    return int(np.frexp(peak)[1]) - 1",
+        "    return int(np.frexp(peak)[1])",
     ),
     Mutation(
         "81",
@@ -640,6 +640,39 @@ MUTATIONS: tuple[Mutation, ...] = (
         "        or (value == 0.0 and scaled_value != 0.0)\n"
         "        or (decrease == 0.0 and scaled_decrease != 0.0)\n",
         "",
+    ),
+    Mutation(
+        "83",
+        "the symmetry contract keeps an absolute floor near zero",
+        "src/lyapunov/linalg.py",
+        "    tolerance = SYMMETRY_FLOOR + SYMMETRY_RELATIVE * float(np.max(np.abs(array)))",
+        "    tolerance = SYMMETRY_RELATIVE * float(np.max(np.abs(array)))",
+    ),
+    Mutation(
+        "84",
+        "an accepted matrix comes back symmetrised, and halving cannot overflow",
+        "src/lyapunov/linalg.py",
+        "    return 0.5 * array + 0.5 * array.T",
+        "    return array",
+    ),
+    Mutation(
+        "85",
+        "the zero state does not consult frexp",
+        "src/lyapunov/runtime.py",
+        "    if peak == 0.0 or not np.isfinite(peak):\n"
+        "        # The zero state is handled here rather than by frexp, so no part of\n"
+        "        # the scaling depends on what frexp does with a zero.\n"
+        "        return 0\n",
+        "",
+    ),
+    Mutation(
+        "86",
+        "the mantissa/exponent form shifts by twice the state exponent",
+        "src/lyapunov/runtime.py",
+        "        return float(mantissa), int(exponent) + 2 * self.state_scale_exponent\n\n"
+        "    def decrease_mantissa_exponent",
+        "        return float(mantissa), int(exponent) + self.state_scale_exponent\n\n"
+        "    def decrease_mantissa_exponent",
     ),
     Mutation(
         "21",

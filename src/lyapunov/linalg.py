@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from .constitution import SYMMETRY_RELATIVE
+from .constitution import SYMMETRY_FLOOR, SYMMETRY_RELATIVE
 
 Array = NDArray[np.floating]
 
@@ -55,13 +55,21 @@ def as_square(value: ArrayLike, name: str) -> Array:
 def require_symmetric(value: ArrayLike, name: str) -> Array:
     array = as_square(value, name)
     skew = float(np.max(np.abs(array - array.T)))
-    tolerance = SYMMETRY_RELATIVE * float(np.max(np.abs(array)))
+    tolerance = SYMMETRY_FLOOR + SYMMETRY_RELATIVE * float(np.max(np.abs(array)))
     if skew > tolerance:
         raise ValueError(
-            f"{name} must be symmetric within {SYMMETRY_RELATIVE:g} of its own "
-            f"magnitude; skew {skew:.3e} exceeds {tolerance:.3e}"
+            f"{name} must be symmetric within {SYMMETRY_FLOOR:g} + "
+            f"{SYMMETRY_RELATIVE:g} * ||{name}||; skew {skew:.3e} exceeds "
+            f"{tolerance:.3e}"
         )
-    return 0.5 * (array + array.T)
+    # Accepted, so the residual skew is backward-error scale by assumption.
+    # Return the symmetrised matrix rather than the caller's, so nothing
+    # downstream has to re-decide what "symmetric enough" meant.
+    #
+    # Halve first. ``0.5 * (array + array.T)`` overflows for a matrix near the
+    # largest finite double and hands infinities downstream to be caught
+    # there; multiplying by 0.5 is exact, so this cannot overflow at all.
+    return 0.5 * array + 0.5 * array.T
 
 
 def require_spd(value: ArrayLike, name: str) -> Array:

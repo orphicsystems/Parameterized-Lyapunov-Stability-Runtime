@@ -39,6 +39,7 @@ from .constitution import (
     DECREASE_RESOLUTION_FACTOR,
     MAX_KRONECKER_DIM,
     MIN_DECREASE_MARGIN,
+    SYMMETRY_FLOOR,
     SYMMETRY_RELATIVE,
 )
 from .equation import (
@@ -135,6 +136,7 @@ __all__ = [
     "SAMPLE_DECREASE",
     "SPECTRUM_DIAGNOSTIC",
     "SUFFICIENT_COMMON_QUADRATIC",
+    "SYMMETRY_FLOOR",
     "SYMMETRY_RELATIVE",
     "Verdict",
     "affine_box_plant",

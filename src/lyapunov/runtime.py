@@ -52,6 +52,15 @@ class CertificateSample:
     """
     min_P: float
     max_decrease: float
+    state_scale_exponent: int
+    """The exponent of the power of two the state was divided by.
+
+    The authoritative field. ``state_scale`` is ``2 ** state_scale_exponent``
+    and exists for convenience; the exponent is what a consumer should carry,
+    because the scaled representation
+    ``(state_scale_exponent, scaled_value, scaled_decrease)`` is exact for
+    every state while the reconstructed ``value`` is not.
+    """
     state_scale: float
     """The power of two the state was divided by before evaluation.
 
@@ -84,6 +93,23 @@ class CertificateSample:
     this. Carried on the sample because it is a property of the arithmetic
     that produced the sample, not of the policy applied to it.
     """
+
+
+    def value_mantissa_exponent(self) -> tuple[float, int]:
+        """``V`` as ``(mantissa, exponent)`` with ``V = mantissa * 2**exponent``.
+
+        Exact for every state, including the ones where the reconstructed
+        ``value`` field is infinity or zero. ``V = s**2 * scaled_value`` and
+        ``s = 2**state_scale_exponent``, so the exponent is just shifted by
+        ``2 * state_scale_exponent`` and nothing is ever squared.
+        """
+        mantissa, exponent = np.frexp(self.scaled_value)
+        return float(mantissa), int(exponent) + 2 * self.state_scale_exponent
+
+    def decrease_mantissa_exponent(self) -> tuple[float, int]:
+        """``x^T M x`` as ``(mantissa, exponent)``. Exact, and signed."""
+        mantissa, exponent = np.frexp(self.scaled_decrease)
+        return float(mantissa), int(exponent) + 2 * self.state_scale_exponent
 
 
 @dataclass(frozen=True)
@@ -219,8 +245,8 @@ def _certificate_matrix(certificate: Certificate, theta: ArrayLike | None) -> Ar
     return certificate.matrix(theta)
 
 
-def _state_scale(state: Array) -> float:
-    """The power of two to divide the state by before evaluating.
+def _state_scale_exponent(state: Array) -> int:
+    """The exponent of the power of two to divide the state by.
 
     A power of two so that ``state / scale`` is exact: no bit of the state is
     lost to the rescaling, and the scaled evaluation is therefore a faithful
@@ -229,13 +255,15 @@ def _state_scale(state: Array) -> float:
     """
     peak = float(np.max(np.abs(state)))
     if peak == 0.0 or not np.isfinite(peak):
-        return 1.0
+        # The zero state is handled here rather than by frexp, so no part of
+        # the scaling depends on what frexp does with a zero.
+        return 0
     # frexp returns e with peak = m * 2**e and 0.5 <= m < 1, so 2**e >= peak
-    # and 2**e OVERFLOWS when peak is near DBL_MAX -- an inf scale divided the
-    # state to exactly zero and quietly classified the origin instead. Take
-    # 2**(e-1) <= peak, which is always representable, and leave the scaled
-    # state in [1, 2).
-    return float(np.ldexp(1.0, int(np.frexp(peak)[1]) - 1))
+    # and 2**e OVERFLOWS when peak is near the largest finite double -- an
+    # infinite scale divides the state to exactly zero and quietly classifies
+    # the origin instead. Take e-1, so 2**(e-1) <= peak is always
+    # representable and the scaled state lands in [1, 2).
+    return int(np.frexp(peak)[1]) - 1
 
 
 def _parameter_rate(certificate: Certificate, theta_dot: ArrayLike | None) -> Array | None:
@@ -293,7 +321,8 @@ def evaluate(
     # failure test compares against ``resolution * (x @ x)`` and that is
     # infinite too. Refusing those was safe but unnecessary: the conclusion is
     # perfectly resolvable, it is only the number that will not fit.
-    scale = _state_scale(state)
+    exponent = _state_scale_exponent(state)
+    scale = float(np.ldexp(1.0, exponent))
     unit = state / scale
     scaled = require_finite_result(
         np.array([unit @ P @ unit, unit @ form @ unit, unit @ unit]),
@@ -327,6 +356,7 @@ def evaluate(
         P_rate=P_rate,
         min_P=float(np.min(hermitian_eigvals(P))),
         max_decrease=float(np.max(hermitian_eigvals(form))),
+        state_scale_exponent=exponent,
         state_scale=scale,
         scaled_value=scaled_value,
         scaled_decrease=scaled_decrease,

@@ -698,3 +698,87 @@ def test_a_release_candidate_does_not_claim_a_frozen_kernel():
         )
     assert MATURITY["physical_validation"] == "not_started"
     assert MATURITY["deployment_authorization"] == "prohibited"
+
+
+# --- the public docs describe the CURRENT sample, not a previous one -----
+
+
+def test_every_sample_field_is_documented():
+    """The gate: public documentation contains no old sample fields, and no
+    undocumented new ones."""
+    import dataclasses
+
+    from lyapunov.runtime import CertificateSample
+
+    doc = (ROOT / "docs" / "RUNTIME-STATUS-v1.md").read_text(encoding="utf-8")
+    for field in dataclasses.fields(CertificateSample):
+        if field.name in {"decrease_matrix", "P", "A", "theta", "theta_dot", "P_rate"}:
+            continue  # described in METHODS.md, not part of the status contract
+        assert f"`{field.name}`" in doc, f"{field.name} is reported but undocumented"
+
+
+def test_no_removed_name_survives_in_forward_facing_documentation():
+    """Historical mentions belong in HANDOFF.md and in an explicit "was"
+    table. They must not appear anywhere a reader would take them for the
+    current interface."""
+    removed = ("value_overflowed", "STATUS_BUCKET", "Verdict.status")
+    forward = [ROOT / "README.md", ROOT / "docs" / "METHODS.md",
+               ROOT / "docs" / "KERNEL.md", ROOT / "docs" / "SCOPE.md"]
+    for path in forward:
+        text = path.read_text(encoding="utf-8")
+        for name in removed:
+            assert name not in text, f"{path.name} still names the removed {name}"
+
+
+def test_the_status_doc_catches_a_renamed_constant_even_with_its_value():
+    """A gap in this file's own coherence check, closed.
+
+    The earlier regex matched a bare backticked NAME but not one written with
+    its value beside it, so a constant could be renamed in code and left
+    standing in the doc as long as the doc spelled out "NAME = 1e-12".
+    """
+    import re
+
+    import lyapunov
+    from lyapunov import constitution
+    from lyapunov.statuses import HOST_OWNED_STATUSES, RUNTIME_STATUSES
+
+    doc = (ROOT / "docs" / "RUNTIME-STATUS-v1.md").read_text(encoding="utf-8")
+    known = (
+        set(RUNTIME_STATUSES)
+        | set(HOST_OWNED_STATUSES)
+        | {n for n in dir(lyapunov) if n.isupper()}
+        | {n for n in dir(constitution) if n.isupper()}
+    )
+    # Named only where the document explains what was removed and why.
+    historical = {"SYMMETRY_ATOL", "MARGIN_LOW_MULTIPLE"}
+    for candidate in set(re.findall(r"`([A-Z][A-Z_]{4,})\s*=", doc)):
+        assert candidate in known or candidate in historical, (
+            f"the doc names {candidate} = ..., which no code defines"
+        )
+    assert "| `SYMMETRY_ATOL" in doc, "it may appear only in the historical table"
+    assert "had `MARGIN_LOW_MULTIPLE" in doc, (
+        "MARGIN_LOW_MULTIPLE may appear only as something an earlier draft had"
+    )
+
+
+def test_the_pilot_binds_the_estimator_to_the_state_definition():
+    """The gate: the servo pilot specifies the estimator as part of the state.
+
+    A filter is not preprocessing. It changes the meaning of x, the fitted
+    A(theta), the residual distribution and the physical margin, without
+    changing anything in the kernel -- so the model artifact has to name it.
+    """
+    pilot = (ROOT / "docs" / "SHADOW-MODE-PILOT.md").read_text(encoding="utf-8")
+    for required in ("F R F^T", "not sufficient", "estimator's identity and version",
+                     "held-out contiguous trajectory blocks"):
+        assert required in pilot, f"the pilot does not state: {required}"
+    assert "physical_validation" not in pilot or "not_started" in pilot
+
+
+def test_the_pilot_does_not_claim_the_experiment_has_run():
+    pilot = (ROOT / "docs" / "SHADOW-MODE-PILOT.md").read_text(encoding="utf-8")
+    assert "**Not executed.**" in pilot
+    from lyapunov.record import MATURITY
+
+    assert MATURITY["physical_validation"] == "not_started"

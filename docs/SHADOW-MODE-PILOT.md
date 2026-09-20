@@ -50,6 +50,37 @@ noise was independent, so a residual bound computed from the raw sensor
 covariance understates the uncertainty and would make the monitor look
 better than it is.
 
+`F R F^T` is necessary and **not sufficient**. A causal filter adds memory,
+delay, and usually a new effective state, so a filtered estimate `xhat_k`
+does not in general satisfy
+
+```text
+xhat_{k+1} = A(theta_k) xhat_k + white residual
+```
+
+even when the underlying physical state does. Left alone, the residual bound
+absorbs filter lag as if it were plant-model error, and the monitor is then
+calibrated against its own estimator rather than against the plant. One of
+these three is required:
+
+1. **Identify `A(theta)` from states produced by exactly the same frozen
+   estimator pipeline used in validation.** Cheapest, and it makes the
+   estimator part of the model's definition rather than a detail beside it.
+2. **Augment the model with the filter or observer state**, so the thing
+   being certified is the closed estimator-plant system.
+3. **Compare in observation space**, using the estimator's complete dynamic
+   model.
+
+Expect, and design the analysis around: correlation between `r_k` and
+`xhat_k`; correlation across successive `r_k`; initialization transients;
+time-varying uncertainty after a dropped sample; and group delay shifting
+parameter and time alignment.
+
+Because of all of that, calibrate and validate the residual bound on
+**held-out contiguous trajectory blocks**, never on randomly shuffled
+individual samples. Shuffling destroys exactly the correlation structure
+that decides whether the bound is honest.
+
 Consequences for this pilot:
 
 - The residual bound on `r_k` must be derived from `F R F^T`, not `R`.
@@ -147,6 +178,13 @@ boxes, `P` and the certificate type, the continuous/discrete convention and
 sample period, the state definition with ordering and units, the derivation
 of the required margin, the numerical-policy and schema versions, and the
 model-data and construction-report digests.
+
+It must also bind **the estimator's identity and version**. The filter runs
+in the host, but changing it changes the meaning of `x`, the fitted
+`A(theta)`, the residual distribution and therefore the physical margin --
+all without a single line changing in the numerical kernel. An artifact that
+does not name its estimator is not reproducible, and a margin derived under
+one estimator is not evidence about another.
 
 The host owns clocks, sensor validity, certificate expiry, model drift,
 authorization and append-only records. This repository stays the general

@@ -175,3 +175,95 @@ def test_a_small_Q_does_not_buy_an_absolute_floor_of_one():
         "the solve gate must not floor ||Q|| at one"
     )
     assert "q_scale = float(np.max(np.abs(Q_mat)))" in source
+
+
+# --- the symmetry contract has both terms, and the crossover is stated ----
+
+
+def test_the_symmetry_contract_is_a_floor_plus_a_relative_term():
+    """``||P - P^T|| <= SYMMETRY_FLOOR + SYMMETRY_RELATIVE * ||P||``.
+
+    The floor is the smallest positive normal double: the bottom of the
+    representable range, not a quantity with units. A purely relative test
+    has no guard as ``||P||`` approaches zero -- the tolerance underflows with
+    it and the condition becomes exact symmetry, which is unreasonably strict
+    for a matrix with a handful of bits left.
+    """
+    from lyapunov.constitution import SYMMETRY_FLOOR
+
+    assert SYMMETRY_FLOOR == float(np.finfo(float).tiny)
+    assert SYMMETRY_RELATIVE == 1e-12
+    # the zero matrix is symmetric and must not be a division by zero
+    require_symmetric(np.zeros((3, 3)), "P")
+
+
+def test_the_window_the_floor_opens_is_stated_not_discovered():
+    """Exactly where an absolute floor can admit a bad matrix, and why it is safe.
+
+    The floor governs the tolerance below ``SYMMETRY_FLOOR /
+    SYMMETRY_RELATIVE`` ~ 2.2e-296, but that is not where it admits anything:
+    a skew of a given RELATIVE size is itself proportional to ``||P||``, so a
+    30% asymmetry is only admitted once ``0.3 * ||P|| <= SYMMETRY_FLOOR`` --
+    that is, ``||P||`` at the denormal boundary, around 7e-308.
+
+    A P that small cannot carry a certificate anyone can use: V underflows to
+    zero for any state of ordinary size. That is the whole window the floor
+    opens, and it is recorded here rather than left to be discovered.
+    """
+    from lyapunov.constitution import SYMMETRY_FLOOR
+
+    assert SYMMETRY_FLOOR / SYMMETRY_RELATIVE == pytest.approx(2.225e-296, rel=1e-3)
+
+    def asymmetric(magnitude: float) -> np.ndarray:
+        P = np.array([[2.0, 1.0], [1.0, 3.0]]) * magnitude
+        P[0, 1] = P[1, 0] * 1.3
+        return P
+
+    admits_below = SYMMETRY_FLOOR / 0.3          # ~7.4e-308
+    # a hundred times above that boundary the skew clears the floor and is
+    # refused, even though the tolerance is still floor-governed
+    with pytest.raises(ValueError, match="symmetric"):
+        require_symmetric(asymmetric(admits_below * 100.0), "P")
+    # and far above, the relative term governs and also refuses
+    with pytest.raises(ValueError, match="symmetric"):
+        require_symmetric(asymmetric(1.0), "P")
+    # only at the denormal boundary itself does the floor admit it
+    require_symmetric(asymmetric(admits_below / 100.0), "P")
+
+
+def test_an_accepted_matrix_comes_back_symmetrised():
+    # Part two of the contract: nothing downstream re-decides what
+    # "symmetric enough" meant.
+    P = np.array([[2.0, 1.0], [1.0, 3.0]])
+    P[0, 1] = P[1, 0] * (1.0 + 8.0 * EPS)
+    out = require_symmetric(P, "P")
+    assert out[0, 1] == out[1, 0]
+    assert np.array_equal(out, out.T)
+
+
+def test_neither_provenance_admits_a_genuinely_nonsymmetric_form():
+    """A declared P and a computed P' face the same contract.
+
+    A caller-declared certificate must satisfy it outright. A congruence this
+    package computed may acquire backward-error-scale skew, which the
+    contract admits because it is stated in units of the matrix. Neither path
+    silently accepts a quadratic form that is not symmetric.
+    """
+    from lyapunov.charts import LinearChart, push_certificate
+
+    declared = np.array([[2.0, 1.0], [1.0, 3.0]])
+    declared[0, 1] = declared[1, 0] * 1.05          # 5% -- not backward error
+    with pytest.raises(ValueError, match="symmetric"):
+        quadratic(declared, name="declared")
+
+    # the computed path: a chart push must still produce something the
+    # contract accepts on its own terms, with no local projection helping it
+    cert = quadratic(np.array([[2.0, 0.5], [0.5, 1.0]]), name="P")
+    for c in (1e1, 1e3, 1e5):
+        pushed = push_certificate(cert, LinearChart(name="T", T=np.array([[1.0, c], [0.0, 1.0]])))
+        skew = float(np.max(np.abs(np.asarray(pushed.P) - np.asarray(pushed.P).T)))
+        magnitude = float(np.max(np.abs(pushed.P)))
+        assert skew <= SYMMETRY_RELATIVE * magnitude, (
+            "a computed congruence must satisfy the public contract, not a "
+            "private relaxation of it"
+        )

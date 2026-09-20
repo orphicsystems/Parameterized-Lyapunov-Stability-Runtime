@@ -93,19 +93,19 @@ def decrease_matrix(
     if time == "continuous":
         with np.errstate(over="ignore", invalid="ignore"):
             form = A_mat.T @ P_mat + P_mat @ A_mat
-        if P_rate is not None:
-            form = form + require_symmetric(P_rate, "P_rate")
+            if P_rate is not None:
+                form = form + require_symmetric(P_rate, "P_rate")
         # A and P are finite by construction above, so a non-finite form is
         # the arithmetic running out, not a bad input. Saying which is what
         # lets the runtime report a status instead of raising into a
         # monitor loop.
-        return require_finite_result(0.5 * (form + form.T), "the decrease form")
+        return require_finite_result(0.5 * form + 0.5 * form.T, "the decrease form")
     if time == "discrete":
         if P_rate is not None:
             raise ValueError("discrete certificates do not take a parameter rate")
         with np.errstate(over="ignore", invalid="ignore"):
             form = A_mat.T @ P_mat @ A_mat - P_mat
-        return require_finite_result(0.5 * (form + form.T), "the decrease form")
+        return require_finite_result(0.5 * form + 0.5 * form.T, "the decrease form")
     raise ValueError("time must be 'continuous' or 'discrete'")
 
 
