@@ -1,11 +1,120 @@
 # HANDOFF
 
+Consumer: Computational-Instrumentation-Workbench, which pins this
+repository by commit and source digest and drives it from its terminal.
 Public siblings: Fluid-State-Reconstruction-Testbed,
 Construction-State-Estimator-for-BIM,
 Jacobian-Sensitivity-Propagation-Testbed,
 Geodesic-Flow-and-Jacobi-Field-Testbed.
 This repository is the certificate slice. It does not import those
-packages and does not absorb their domains.
+packages and does not absorb their domains, and that is unchanged by being
+consumed: CIW depends on this repository, never the reverse.
+
+## Read this first: PLSR is now a consumed instrument
+
+As of `19ea696` this repository is no longer only a library. It is the first
+external experimental terminal instrument in the Computational Instrumentation
+Workbench, and CIW **pins this exact commit and checks the installed runtime's
+source against a manifest digest**. The complete CIW path is: import a declared
+model, evaluate an explicit sample, inspect the saved evidence, replay it.
+
+That changes the governing constraint on everything below.
+
+### Any source change breaks the consumer until it re-pins
+
+CIW's adapter rejects a runtime whose source does not match its pinned
+manifest. An equivalent wheel is accepted; a different source is not. So a
+change here is no longer free even when every gate is green:
+
+1. Land the change and get all gates green (below).
+2. Tell CIW the new commit so it can re-pin and re-run its own 10 CI jobs.
+3. A change that moves a boundary vocabulary is a coordinated release, not a
+   push. CIW names each boundary and version explicitly.
+
+Batch changes rather than trickling them. Every push is a re-pin for someone.
+
+### The boundaries CIW depends on
+
+| Boundary | Version | Owner |
+| --- | --- | --- |
+| Model declaration | `model-artifact-v1` | here |
+| Numerical policy | `float64-decrease-v1` | here |
+| Runtime status vocabulary | `runtime-status-v1` | here |
+| Claim codes | `claim-codes-v1` | here |
+| Companion record | `companion-record-v1` | here |
+| CIW adapter | `ciw-plsr-adapter-v1` | CIW |
+| CIW operation | `plsr.verdict.v1` | CIW |
+| Explicit sample | `plsr-sample-v1` | CIW |
+| Saved CIW run | `ciw-plsr-run-v1` | CIW |
+| Record kind | `ciw-plsr-evaluation` | CIW |
+
+The first five are this repository's contract. Changing what any code in them
+MEANS is still forbidden outright; adding is a new version.
+
+CIW does not infer matrices, synthesize `P`, change margins, or repair a
+mismatched digest. It routes a declaration through `load_model_artifact` and
+reports what comes back. Keep it that way: work that would make CIW compute
+part of the answer is the wrong work.
+
+### What is still unfinished, and is not a gap in this repository
+
+Physical validation, verified proof receipts, real-time deployment and shared
+viewport integration. The maturity block still reads
+`physical_validation: not_started` and `deployment_authorization: prohibited`,
+and both must stay that way until a shadow-mode experiment exists.
+`docs/SHADOW-MODE-PILOT.md` records that experiment before the fact so it
+cannot be redefined after seeing results.
+
+### Verified baseline at `19ea696`
+
+528 Python tests on 3.12 and 3.13, 91/91 mutations, 11 metamorphic properties,
+99.30% branch coverage, 16 Rust tests, twins agreeing on 3000 differential
+cases. Gates to re-run before any push:
+
+```
+uv run --python 3.12 --dev pytest -q
+uv run --python 3.13 --dev pytest -q
+uv run --python 3.13 --dev python tools/mutation_check.py
+uv run --python 3.13 python tools/property_sweep.py --draws 4000
+uv run --python 3.13 python tools/resolution_sensitivity.py --draws 600
+uv run --python 3.13 python tools/differential_twins.py --cases 4000
+uv run --python 3.13 --dev python -m coverage run -m pytest -q && \
+  uv run --python 3.13 --dev python -m coverage report
+cd guests/discrete-morphisms-v1 && cargo test --locked && cargo run --locked
+```
+
+Then rebuild and run the freeze test, which must need no edit:
+
+```
+uv build --python 3.13
+uv venv --python 3.13 .consumer-venv
+uv pip install --python .consumer-venv dist/*.whl
+uv run --no-project --python .consumer-venv python consumer/shadow_monitor.py
+uv run --no-project --python .consumer-venv python consumer/model_artifact_monitor.py
+```
+
+An escaped mutation is an unpinned law: write the test, do not delete the
+mutation. Never hand-edit a file in `results/`; regenerate it from its runner.
+
+### Two loose ends this session could not close
+
+- **`v0.1.0-rc1` is not published.** The tag exists locally only. This
+  environment's git relay returns HTTP 403 on `refs/tags/*` while branch
+  pushes on the identical path succeed, and no API tool here can create a tag.
+  CIW currently pins a commit SHA, so nothing is blocked, but there is no
+  immutable version name to cite.
+- **`refs/heads/probe-branch` is stale on the remote.** I pushed it to
+  establish that branch refs succeed where tag refs 403, and ref deletion is
+  refused by the same relay. It points at `595f0c0` and should be deleted:
+  `git push origin --delete probe-branch`.
+
+### One posture change worth knowing
+
+`jsonschema>=4.23,<5` is now a hard runtime dependency, imported at
+`lyapunov/__init__` time through `model_artifact`. The package was NumPy-only
+before. It is declared and bounded, and the tools under `tools/` remain
+dependency-free, but "NumPy only" is no longer true of the library and should
+not be repeated in review.
 
 ## Delivered
 

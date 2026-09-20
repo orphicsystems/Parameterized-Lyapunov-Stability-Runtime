@@ -947,3 +947,40 @@ def test_line_endings_are_normalised_so_the_gate_does_not_rely_on_an_accident():
     """
     attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8")
     assert "text=auto eol=lf" in attributes
+
+
+# --- the handoff records the consumer's pin, because a push is a re-pin ---
+
+
+def test_the_handoff_states_that_a_consumer_pins_this_source():
+    """PLSR is consumed by CIW, which checks the installed runtime's source
+    against a pinned manifest. A contributor who does not know that will push
+    a green change and break a consumer that had no warning.
+    """
+    handoff = (ROOT / "HANDOFF.md").read_text(encoding="utf-8")
+    for required in ("Computational-Instrumentation-Workbench",
+                     "source", "re-pin"):
+        assert required in handoff, f"HANDOFF.md does not state: {required}"
+
+
+def test_the_handoff_lists_every_boundary_vocabulary_this_repo_owns():
+    import lyapunov as L
+
+    handoff = (ROOT / "HANDOFF.md").read_text(encoding="utf-8")
+    for version in (L.MODEL_ARTIFACT_VERSION, L.NUMERICAL_POLICY_VERSION,
+                    L.RUNTIME_STATUS_VERSION, L.CLAIM_CODES_VERSION,
+                    L.COMPANION_RECORD_VERSION):
+        assert f"`{version}`" in handoff, (
+            f"{version} is a boundary a consumer pins, and the handoff does "
+            "not name it"
+        )
+
+
+def test_the_handoff_does_not_claim_physical_validation():
+    from lyapunov.record import MATURITY
+
+    handoff = (ROOT / "HANDOFF.md").read_text(encoding="utf-8")
+    assert "physical_validation: not_started" in handoff
+    assert "deployment_authorization: prohibited" in handoff
+    assert MATURITY["physical_validation"] == "not_started"
+    assert MATURITY["deployment_authorization"] == "prohibited"
