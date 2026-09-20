@@ -369,7 +369,7 @@ def test_the_public_surface_is_sorted_and_matches_what_is_imported():
     }
     submodules = {
         "benchmarks", "certificates", "charts", "checks", "claims", "constitution",
-        "discrete_guest", "equation", "host_callback", "linalg", "plants", "record",
+        "discrete_guest", "equation", "host_callback", "linalg", "model_artifact", "plants", "record",
         "reference_plants", "reports", "runtime", "statuses",
     }
     undeclared = public - set(lyapunov.__all__) - submodules

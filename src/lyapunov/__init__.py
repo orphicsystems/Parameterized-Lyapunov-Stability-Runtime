@@ -92,6 +92,17 @@ from .discrete_guest import (
 )
 from .host_callback import CallbackResult, Receipt, attach, attach_fixture_suite, public_values
 from .runtime import CertificateSample, Verdict, evaluate, verdict
+from .model_artifact import (
+    MODEL_ARTIFACT_VERSION,
+    NUMERICAL_POLICY_VERSION,
+    ModelArtifact,
+    ModelArtifactError,
+    load_model_artifact,
+    model_artifact_from_dict,
+    model_artifact_schema,
+    parse_model_artifact,
+    seal_model_artifact,
+)
 
 __all__ = [
     "AffineCertificate",
@@ -123,9 +134,13 @@ __all__ = [
     "MATURITY",
     "MAX_KRONECKER_DIM",
     "MIN_DECREASE_MARGIN",
+    "MODEL_ARTIFACT_VERSION",
+    "ModelArtifact",
+    "ModelArtifactError",
     "NOT_CERTIFIED",
     "NUMERICAL_INCONCLUSIVE",
     "NUMERICAL_OVERFLOW",
+    "NUMERICAL_POLICY_VERSION",
     "NumericalOverflow",
     "OUTSIDE_LEVEL_SET",
     "OUTSIDE_PARAMETER_BOX",
@@ -155,6 +170,10 @@ __all__ = [
     "decrease_resolution",
     "door_closer_lpv",
     "evaluate",
+    "load_model_artifact",
+    "model_artifact_from_dict",
+    "model_artifact_schema",
+    "parse_model_artifact",
     "plant_from_jacobian",
     "public_values",
     "push_certificate",
@@ -170,6 +189,7 @@ __all__ = [
     "run_jacobi_steps",
     "run_suite",
     "run_v_push",
+    "seal_model_artifact",
     "solve_lyapunov",
     "spectral_abscissa",
     "spectral_radius",

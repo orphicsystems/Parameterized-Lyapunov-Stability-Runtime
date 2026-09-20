@@ -44,7 +44,14 @@ they are meant to be read together — `numerical_validation: passed` beside
 `physical_validation: not_started` is the whole point.
 
 Current kinds: `cross-reference`, `discrete-guest-suite`, `host-callback`,
-`declared-plant-vertex-check`.
+`declared-plant-vertex-check`, `shadow-monitor-contract`,
+`model-artifact-evaluation`.
+
+The `model-artifact-evaluation` consumer binds an input `artifact_digest`
+from [model-artifact-v1](MODEL-ARTIFACT-v1.md) alongside the evaluated state,
+parameters and verdict. The model artifact declares inputs; the companion
+record binds the evaluation output. Neither digest is an authentication or
+a proof receipt.
 
 ## The digest is over content, not over the file
 

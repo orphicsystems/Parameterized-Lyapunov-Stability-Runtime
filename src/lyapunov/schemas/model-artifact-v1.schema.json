@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/giasonpooni/Parameterized-Lyapunov-Stability-Runtime/blob/main/src/lyapunov/schemas/model-artifact-v1.schema.json",
+  "title": "PLSR declared model artifact v1",
+  "description": "Declared computational inputs. Schema validation does not establish a physical model, authorize actions, or produce a proof receipt. Runtime validation also checks dimensions, bounds, supported combinations, and finite float64 values.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["artifact_schema", "model_id", "model_version", "state", "time", "plant", "certificate", "policy", "estimator", "provenance", "claim_scope", "may_authorize", "artifact_digest"],
+  "properties": {
+    "artifact_schema": {"const": "model-artifact-v1"},
+    "model_id": {"$ref": "#/$defs/nonblank"},
+    "model_version": {"$ref": "#/$defs/nonblank"},
+    "state": {"$ref": "#/$defs/state"},
+    "time": {"$ref": "#/$defs/time"},
+    "plant": {"oneOf": [{"$ref": "#/$defs/linearPlant"}, {"$ref": "#/$defs/affinePlant"}]},
+    "certificate": {"oneOf": [{"$ref": "#/$defs/quadraticCertificate"}, {"$ref": "#/$defs/affineCertificate"}]},
+    "policy": {"$ref": "#/$defs/policy"},
+    "estimator": {"$ref": "#/$defs/estimator"},
+    "provenance": {"$ref": "#/$defs/provenance"},
+    "claim_scope": {"const": "computational-integrity-only"},
+    "may_authorize": {"const": false},
+    "artifact_digest": {"$ref": "#/$defs/sha256"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"plant": {"properties": {"kind": {"const": "affine"}}, "required": ["kind"]}}, "required": ["plant"]},
+      "then": {
+        "if": {"properties": {"time": {"properties": {"convention": {"const": "continuous"}}, "required": ["convention"]}}, "required": ["time"]},
+        "then": {"properties": {"plant": {"properties": {"rate_box": {"$ref": "#/$defs/box"}}}}},
+        "else": {"properties": {"plant": {"properties": {"rate_box": {"type": "null"}}}}}
+      }
+    },
+    {
+      "if": {"properties": {"certificate": {"properties": {"kind": {"const": "affine"}}, "required": ["kind"]}}, "required": ["certificate"]},
+      "then": {
+        "properties": {
+          "plant": {"properties": {"kind": {"const": "affine"}}},
+          "time": {"properties": {"convention": {"const": "continuous"}}}
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "nonblank": {"type": "string", "minLength": 1, "pattern": "\\S"},
+    "sha256": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$"},
+    "vector": {"type": "array", "minItems": 1, "items": {"type": "number"}},
+    "matrix": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/vector"}},
+    "matrixTerms": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/matrix"}},
+    "coordinate": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "unit"],
+      "properties": {"name": {"$ref": "#/$defs/nonblank"}, "unit": {"$ref": "#/$defs/nonblank"}}
+    },
+    "state": {
+      "type": "object", "additionalProperties": false,
+      "required": ["definition", "coordinates"],
+      "properties": {
+        "definition": {"$ref": "#/$defs/nonblank"},
+        "coordinates": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/coordinate"}}
+      }
+    },
+    "time": {
+      "type": "object", "additionalProperties": false,
+      "required": ["convention", "sample_period_s"],
+      "properties": {
+        "convention": {"enum": ["continuous", "discrete"]},
+        "sample_period_s": {"anyOf": [{"type": "null"}, {"type": "number", "exclusiveMinimum": 0}]}
+      },
+      "if": {"properties": {"convention": {"const": "discrete"}}, "required": ["convention"]},
+      "then": {"properties": {"sample_period_s": {"type": "number", "exclusiveMinimum": 0}}}
+    },
+    "box": {
+      "type": "object", "additionalProperties": false,
+      "required": ["lower", "upper"],
+      "properties": {"lower": {"$ref": "#/$defs/vector"}, "upper": {"$ref": "#/$defs/vector"}}
+    },
+    "linearPlant": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "A"],
+      "properties": {"kind": {"const": "linear"}, "A": {"$ref": "#/$defs/matrix"}}
+    },
+    "affinePlant": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "A0", "terms", "parameters", "parameter_box", "rate_box"],
+      "properties": {
+        "kind": {"const": "affine"},
+        "A0": {"$ref": "#/$defs/matrix"},
+        "terms": {"$ref": "#/$defs/matrixTerms"},
+        "parameters": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/coordinate"}},
+        "parameter_box": {"$ref": "#/$defs/box"},
+        "rate_box": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/box"}]}
+      }
+    },
+    "quadraticCertificate": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "P"],
+      "properties": {"kind": {"const": "quadratic"}, "P": {"$ref": "#/$defs/matrix"}}
+    },
+    "affineCertificate": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "P0", "terms"],
+      "properties": {"kind": {"const": "affine"}, "P0": {"$ref": "#/$defs/matrix"}, "terms": {"$ref": "#/$defs/matrixTerms"}}
+    },
+    "marginDerivation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["method", "description", "evidence_digest", "quantity"],
+      "properties": {
+        "method": {"$ref": "#/$defs/nonblank"},
+        "description": {"$ref": "#/$defs/nonblank"},
+        "evidence_digest": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/sha256"}]},
+        "quantity": {"const": "negative-largest-eigenvalue-of-decrease-matrix"}
+      }
+    },
+    "policy": {
+      "type": "object", "additionalProperties": false,
+      "required": ["required_margin", "level", "margin_derivation", "numerical_policy", "runtime_status_schema", "claim_codes_schema"],
+      "properties": {
+        "required_margin": {"type": "number", "minimum": 0},
+        "level": {"type": ["number", "null"]},
+        "margin_derivation": {"$ref": "#/$defs/marginDerivation"},
+        "numerical_policy": {"const": "float64-decrease-v1"},
+        "runtime_status_schema": {"const": "runtime-status-v1"},
+        "claim_codes_schema": {"const": "claim-codes-v1"}
+      }
+    },
+    "estimator": {
+      "type": "object", "additionalProperties": false,
+      "required": ["identity", "version", "configuration_digest", "state_compatibility"],
+      "properties": {
+        "identity": {"$ref": "#/$defs/nonblank"},
+        "version": {"$ref": "#/$defs/nonblank"},
+        "configuration_digest": {"$ref": "#/$defs/sha256"},
+        "state_compatibility": {"$ref": "#/$defs/nonblank"}
+      }
+    },
+    "provenance": {
+      "type": "object", "additionalProperties": false,
+      "required": ["producer", "producer_version", "model_data_digest", "construction_report_digest"],
+      "properties": {
+        "producer": {"$ref": "#/$defs/nonblank"},
+        "producer_version": {"$ref": "#/$defs/nonblank"},
+        "model_data_digest": {"$ref": "#/$defs/sha256"},
+        "construction_report_digest": {"$ref": "#/$defs/sha256"}
+      }
+    }
+  }
+}

@@ -49,6 +49,8 @@ jobs:
           uv venv --python ${{ matrix.python }} .consumer-venv
           uv pip install --python .consumer-venv dist/*.whl
           uv run --no-project --python .consumer-venv python consumer/shadow_monitor.py
+          uv run --no-project --python .consumer-venv python consumer/model_artifact_monitor.py examples/models/continuous-affine.json
+          uv run --no-project --python .consumer-venv python consumer/model_artifact_monitor.py examples/models/discrete-linear.json
         shell: bash
       - name: Run default suite
         run: uv run --python ${{ matrix.python }} --dev pytest -q

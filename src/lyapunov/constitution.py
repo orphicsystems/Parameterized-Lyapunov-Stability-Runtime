@@ -17,6 +17,10 @@ failing a solve.
 # with its conditioning") and patched its own call site; this fixes the units.
 # The value is unchanged at max|P| = 1, so unit-scale behaviour is bit-for-bit
 # what it was, and it now transports to every other scale.
+# Version of the existing float64 decrease/resolution and symmetry policy.
+# A change to its mathematical meaning requires a new artifact policy version.
+NUMERICAL_POLICY_VERSION = "float64-decrease-v1"
+
 SYMMETRY_RELATIVE = 1e-12
 
 # The absolute term of the same contract:

@@ -119,6 +119,30 @@ runner writes `results/cross_reference.json` and
 `results/discrete_guest_fixture.svg`. Regenerate those files from their
 runner; never hand-edit the numbers.
 
+## Receiving a declared model from a workbench
+
+`model-artifact-v1` is the input contract. It binds the supplied matrices,
+certificate, parameter and rate boxes, ordered state and units, time convention
+and sample period, margin derivation, estimator identity, and provenance.
+The packaged JSON Schema and loader refuse unsupported or inconsistent
+declarations before they reach the evaluator.
+
+```python
+from lyapunov import load_model_artifact
+
+model = load_model_artifact("examples/models/continuous-affine.json")
+result = model.verdict([1.0, 0.0], theta=[0.0], theta_dot=[0.0])
+print(result.code, model.artifact_digest)
+```
+
+The loaded model applies its bound margin and level. It uses the existing
+numerical policy; loading does not identify a model or validate a physical
+system. See [the artifact contract](docs/MODEL-ARTIFACT-v1.md) and
+[the artifact consumer](consumer/model_artifact_monitor.py), which writes a
+companion record tied to the input digest and keeps numerical refusals distinct
+from failed inequalities. This adds an input surface during the v0.1 release
+candidate; `kernel_api` remains `changing` pending a consumer cycle.
+
 ## Binding a result from another repository
 
 A consumer binds `record_digest` from a file in `results/`. It does not

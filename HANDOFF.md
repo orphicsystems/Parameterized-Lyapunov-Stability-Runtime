@@ -9,6 +9,19 @@ packages and does not absorb their domains.
 
 ## Delivered
 
+- `model-artifact-v1`: packaged JSON Schema, strict JSON/dictionary/file
+  loaders, immutable runtime inputs, explicit authoring/sealing, synthetic
+  continuous-affine and discrete-linear examples, and an independent
+  artifact consumer. The declaration binds state order/units, matrices,
+  boxes, timing, margin provenance, estimator identity/configuration, and
+  model-data/construction-report digests. Loading delegates numerical work
+  to the existing plant/certificate/verdict API. The artifact's bound
+  margin and level apply automatically. Discrete affine P is refused because
+  the runtime does not evaluate P at the next parameter.
+  See `docs/MODEL-ARTIFACT-v1.md`. This is a v0.1 candidate addition;
+  it does not settle the release/API-freeze decisions below, change maturity,
+  validate a physical system or bind an SP1 verifier. The existing
+  `consumer/shadow_monitor.py` remains unchanged.
 - `lyapunov` package: declared linear / affine plants, quadratic /
   affine certificates, continuous and discrete Lyapunov solves,
   runtime evaluation of V and the decrease form, vertex checks,
