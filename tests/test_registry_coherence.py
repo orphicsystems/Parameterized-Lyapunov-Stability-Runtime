@@ -37,7 +37,6 @@ EXPECTED_IDS = (
 ENUMERATING_DOCS = (
     "docs/GATE.md",
     "docs/DISCRETE-GUEST-v1.md",
-    "HANDOFF.md",
     "guests/discrete-morphisms-v1/README.md",
 )
 
@@ -174,7 +173,7 @@ def test_digest_is_stable_across_runs():
     assert first == second
 
 
-# --- results/ pins are regenerated, never hand-edited (AGENTS.md) ---
+# --- results/ pins are regenerated, never hand-edited (CONTRIBUTING.md) ---
 
 
 def _committed(name: str) -> str:
@@ -518,7 +517,7 @@ def test_the_status_doc_states_the_frozen_version():
 
 
 def test_the_guest_manifest_names_a_default_binary():
-    """``cargo run`` must resolve, because CI and HANDOFF both type it bare.
+    """``cargo run`` must resolve, because CI and the documented example both type it bare.
 
     Adding ``src/bin/differential.rs`` gave the crate a second binary and
     a bare ``cargo run`` stopped resolving one. CI last ran on main before
@@ -540,12 +539,12 @@ def test_the_guest_manifest_names_a_default_binary():
         )
 
 
-def test_ci_and_the_handoff_type_the_same_guest_commands():
+def test_ci_and_the_documented_guest_commands_agree():
     workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
-    handoff = (ROOT / "HANDOFF.md").read_text(encoding="utf-8")
+    documented = (ROOT / "docs" / "DISCRETE-GUEST-v1.md").read_text(encoding="utf-8")
     for command in ("cargo test --locked", "cargo run --locked"):
         assert command in workflow, f"CI no longer runs {command!r}"
-    assert "cargo test" in handoff and "cargo run" in handoff
+    assert "cargo test" in documented and "cargo run" in documented
 
 
 # --- maturity is four axes, and one of them is a prohibition -------------
@@ -718,7 +717,7 @@ def test_every_sample_field_is_documented():
 
 
 def test_no_removed_name_survives_in_forward_facing_documentation():
-    """Historical mentions belong in HANDOFF.md and in an explicit "was"
+    """Historical mentions belong in an explicit "was"
     table. They must not appear anywhere a reader would take them for the
     current interface."""
     removed = ("value_overflowed", "STATUS_BUCKET", "Verdict.status")
@@ -760,28 +759,6 @@ def test_the_status_doc_catches_a_renamed_constant_even_with_its_value():
     assert "had `MARGIN_LOW_MULTIPLE" in doc, (
         "MARGIN_LOW_MULTIPLE may appear only as something an earlier draft had"
     )
-
-
-def test_the_pilot_binds_the_estimator_to_the_state_definition():
-    """The gate: the servo pilot specifies the estimator as part of the state.
-
-    A filter is not preprocessing. It changes the meaning of x, the fitted
-    A(theta), the residual distribution and the physical margin, without
-    changing anything in the kernel -- so the model artifact has to name it.
-    """
-    pilot = (ROOT / "docs" / "SHADOW-MODE-PILOT.md").read_text(encoding="utf-8")
-    for required in ("F R F^T", "not sufficient", "estimator's identity and version",
-                     "held-out contiguous trajectory blocks"):
-        assert required in pilot, f"the pilot does not state: {required}"
-    assert "physical_validation" not in pilot or "not_started" in pilot
-
-
-def test_the_pilot_does_not_claim_the_experiment_has_run():
-    pilot = (ROOT / "docs" / "SHADOW-MODE-PILOT.md").read_text(encoding="utf-8")
-    assert "**Not executed.**" in pilot
-    from lyapunov.record import MATURITY
-
-    assert MATURITY["physical_validation"] == "not_started"
 
 
 # --- the workflow has to run on every leg of its own matrix --------------
@@ -949,42 +926,34 @@ def test_line_endings_are_normalised_so_the_gate_does_not_rely_on_an_accident():
     assert "text=auto eol=lf" in attributes
 
 
-# --- the handoff records the consumer's pin, because a push is a re-pin ---
+# --- public consumer compatibility and current maturity -----------------
 
 
-def test_the_handoff_states_that_a_consumer_pins_this_source():
-    """PLSR is consumed by CIW, which pins a commit and checks the installed
-    runtime's source against a manifest.
-
-    A contributor needs both halves of that: a consumer is running a snapshot,
-    so a fix here is not a fix for them until they re-pin -- and equally, the
-    pin is what lets this repository be developed in isolation without
-    coordinating every push.
-    """
-    handoff = (ROOT / "HANDOFF.md").read_text(encoding="utf-8")
+def test_consumer_contract_states_that_a_consumer_pins_this_source():
+    contract = (ROOT / "docs" / "CONSUMER-CONTRACT.md").read_text(encoding="utf-8")
     for required in ("Computational-Instrumentation-Workbench", "source",
-                     "re-pin", "in isolation"):
-        assert required in handoff, f"HANDOFF.md does not state: {required}"
+                     "commit pin", "consumer"):
+        assert required in contract, f"Consumer contract does not state: {required}"
 
 
-def test_the_handoff_lists_every_boundary_vocabulary_this_repo_owns():
+def test_consumer_contract_lists_every_boundary_vocabulary_this_repo_owns():
     import lyapunov as L
 
-    handoff = (ROOT / "HANDOFF.md").read_text(encoding="utf-8")
+    contract = (ROOT / "docs" / "CONSUMER-CONTRACT.md").read_text(encoding="utf-8")
     for version in (L.MODEL_ARTIFACT_VERSION, L.NUMERICAL_POLICY_VERSION,
                     L.RUNTIME_STATUS_VERSION, L.CLAIM_CODES_VERSION,
                     L.COMPANION_RECORD_VERSION):
-        assert f"`{version}`" in handoff, (
-            f"{version} is a boundary a consumer pins, and the handoff does "
+        assert f"`{version}`" in contract, (
+            f"{version} is a boundary a consumer pins, and the contract does "
             "not name it"
         )
 
 
-def test_the_handoff_does_not_claim_physical_validation():
+def test_consumer_contract_does_not_claim_physical_validation():
     from lyapunov.record import MATURITY
 
-    handoff = (ROOT / "HANDOFF.md").read_text(encoding="utf-8")
-    assert "physical_validation: not_started" in handoff
-    assert "deployment_authorization: prohibited" in handoff
+    contract = (ROOT / "docs" / "CONSUMER-CONTRACT.md").read_text(encoding="utf-8")
+    assert "physical_validation: not_started" in contract
+    assert "deployment_authorization: prohibited" in contract
     assert MATURITY["physical_validation"] == "not_started"
     assert MATURITY["deployment_authorization"] == "prohibited"

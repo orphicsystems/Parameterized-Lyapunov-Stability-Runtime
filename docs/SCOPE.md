@@ -23,7 +23,7 @@ CLF synthesizer.
   interval with no tolerance added on either side.
 - Chart invariance of the scalar V and the scalar decrease.
 
-## Out of scope until implemented and tested
+## Not implemented
 
 - Forming A by finite differences or AD.
 - SOS / polynomial certificates and nonlinear V construction.

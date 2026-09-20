@@ -1,14 +1,9 @@
 # An independent consumer
 
-This is the artifact that decides whether the public interface is really
-frozen. It is a monitor host, written against the **installed wheel** and
-nothing else: it never imports from `src/`, never reaches into a private
-name, and never reads a file in `results/`.
-
-The freeze rule is simple. Tag a release candidate, then leave this
-directory alone. If the interface changes underneath it, this stops working
-and the interface was not frozen. If it keeps working across a cycle without
-being edited, the interface is a real contract rather than an intention.
+This monitor host exercises the public interface of the **installed wheel**.
+It never imports from `src/`, reaches into a private name or reads a file in
+`results/`. Keeping the consumer independent of the implementation makes
+interface regressions observable.
 
 ```bash
 uv build --python 3.13
@@ -31,8 +26,7 @@ documented as internal.
 ## Receiving a declared model
 
 `model_artifact_monitor.py` is a separate public API consumer for the
-`model-artifact-v1` boundary. The original `shadow_monitor.py` freeze test
-remains unchanged. Install the wheel as above, then run from the repository
+`model-artifact-v1` boundary. The separate `shadow_monitor.py` consumer exercises the direct runtime API. Install the wheel as above, then run from the repository
 root:
 
 ```bash

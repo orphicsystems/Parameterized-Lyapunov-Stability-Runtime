@@ -1,13 +1,12 @@
-# Compiled stack
+# Runtime invariants
 
 Do not implement CUDA or a local condition-number cap here.
 Linearization A = J belongs to JSPT. Certificates belong here.
 
-NumPy PLSR is the development oracle for V. A later Rust gate may
-seal the certificate identities. CUDA and C++ are backends behind
-that gate if they ever exist. They are not a second constitution.
+NumPy PLSR implements the float64 certificate evaluator. The separate integer
+satellite described below is not a compiled gate over that evaluator.
 
-## Law that must survive the gate
+## Numerical contract
 
 - V is a declared quadratic form. It is not a finite difference of a
   trajectory and not a spectral radius lookup.
@@ -64,9 +63,8 @@ and is not a CI dependency. Missing cargo-prove or opaque proof bytes
 keep `proof_status=NOT_CHECKED`. Do not import into `gat`. Do not
 report VERIFIED without a bound verifier.
 
-Wire a new statement kind into the SP1 program only once `cargo prove`
-exists. Until then the count above is the registry, and
-`tests/test_registry_coherence.py` holds this document to it.
+The table above is the current registry.
+`tests/test_registry_coherence.py` checks this document against it.
 
 ## Refusal
 

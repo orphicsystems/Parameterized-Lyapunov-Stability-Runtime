@@ -1,7 +1,7 @@
 """Plain-text reports and figures written next to the examples.
 
 Every ``results/`` pin is built by a pure function here, so a test can
-rebuild it and compare without running a writer. AGENTS.md: regenerate the
+rebuild it and compare without running a writer. CONTRIBUTING.md: regenerate the
 pins from their runner, never hand-edit the numbers.
 """
 
@@ -218,7 +218,7 @@ def format_quickstart() -> str:
 def format_cross_reference(cases: list[Any], repo: str, sha: str) -> str:
     """Markdown for ``results/cross_reference.md``.
 
-    AGENTS.md: commit the markdown the run wrote, and do not hand-edit those
+    CONTRIBUTING.md: commit the markdown the run wrote, and do not hand-edit those
     numbers. Building it here lets a test rebuild and compare it.
     """
     lines = [

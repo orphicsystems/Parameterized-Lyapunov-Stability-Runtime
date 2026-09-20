@@ -16,3 +16,12 @@ work/
 .DS_Store
 uv.lock
 guests/**/target/
+
+# Local assistant coordination and unpublished work notes
+AGENTS.md
+HANDOFF.md
+**/*HANDOFF*.md
+**/*handoff*.md
+**/*WORKLOG*.md
+**/*worklog*.md
+/docs/SHADOW-MODE-PILOT.md

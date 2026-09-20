@@ -1,178 +1,85 @@
-# Development status
+# Implementation and validation
 
-This repository is **in development**. A green local pytest run and a
-written `results/` file are not confirmation that the runtime is out of
-development.
+The repository is in development. A passing test suite or a generated result
+file does not establish physical validation, release readiness or deployment
+permission. The current maturity and versioned consumer boundaries are described
+in [CONSUMER-CONTRACT.md](CONSUMER-CONTRACT.md).
 
-## What "out of development" would require
+## Numerical contracts
 
-- The NumPy certificate identities below pinned by tests on `main`, and
-  every one of them proved load-bearing by `tools/mutation_check.py`.
-- Cross-reference cases regenerated from declared sibling matrices,
-  with JSON and markdown in `results/` matching the runner.
-- A decision, recorded in HANDOFF, that no further first-release
-  identity will change.
-- No CUDA, no local condition cap, no import of `sensitivity`.
+The implemented invariants are in [GATE.md](GATE.md), numerical constants and
+module ownership in [KERNEL.md](KERNEL.md), and status meanings in
+[RUNTIME-STATUS-v1.md](RUNTIME-STATUS-v1.md). In particular:
 
-Until that decision exists, treat every PASS as a development sample.
+- `A` is supplied as a square matrix; a non-square observation Jacobian is not
+  accepted as a plant.
+- Quadratic decrease is `A^T P + P A + Pdot` or `A^T P A - P`.
+- Lyapunov solves use the symmetric subspace and support dimension at most 24.
+- Charts push `P` using solves. Accepting a nonsingular chart does not guarantee
+  that its transformed calculation remains resolvable in float64.
+- Declared parameter/rate boxes remain exact closed intervals. A caller's margin
+  can only tighten the numerical criterion.
+- Numerical resolution, inequality certification and operational acceptability
+  remain separate. A vertex sweep of a common quadratic establishes only the
+  declared sufficient box criterion.
+- Integer guest results outside `i64` are refused in both Python and Rust.
+- `Pdot` is retained explicitly, including the zero matrix for a constant `P`.
 
-## Current first-release identities (still under refinement)
+## Reproducible checks
 
-- A is an input matrix. Non-square J from JSPT is refused as A.
-- V is quadratic. Decrease is A^T P + P A + Pdot or A^T P A - P.
-- Solve on the symmetric subspace, dim <= 24.
-- Charts push P by solves. Singular T is refused by a rank test, which is
-  scale invariant; there is no 1e12 cap here. Accepting a chart is not a
-  promise that the pushforward survives float64.
-- `verdict` certifies only a negative definite decrease form, and only when
-  it is negative by more than the float64 resolution of forming it. A
-  negative semidefinite one is not a certificate anywhere, the origin
-  included.
-- Tolerances may only tighten a test. A negative `atol` is refused, and so
-  are a negative `required_margin`, a resolution `factor` below 1.0, and a
-  `level` that is not finite.
-- A declared parameter box is an exact closed interval. No slack is added
-  at any scale, for `theta` or for `theta_dot`.
-- Arithmetic that leaves float64 on finite inputs is a refusal carrying a
-  status, not an exception escaping a monitor loop -- but a large state is
-  SCALED rather than refused, because classification is homogeneous.
-- No absolute tolerance anywhere on a quantity whose units the package does
-  not know. Symmetry is relative to `max|P|`; the residual and chart checks
-  are relative to `|Q|` and to `V`; neither takes an additive `atol`.
-- A verdict carries a `runtime-status-v1` code. The five statuses a
-  deployed monitor also needs -- `MODEL_MISMATCH`, `STALE_STATE`,
-  `INVALID_SENSOR_DATA`, `CERTIFICATE_EXPIRED`, `RUNTIME_FAULT` -- are
-  refused by name, because each needs a sensor or a clock this package
-  does not have.
-- Vertex corners are a sufficient box test for a common quadratic only; an
-  affine `P(theta)` reports `sufficient_for_box = 0`.
-- The Lyapunov residual gate measures the solve, not the scale of `Q`. Its
-  three constants are in `docs/KERNEL.md`.
-- The i64 guest refuses every operation that leaves the range, matching the
-  Rust twin operation for operation. A twin disagreement is a refuse.
-- Every check reports a claim code from `claim-codes-v1`. A vertex sweep
-  earns `SUFFICIENT_COMMON_QUADRATIC` at best, never a statement about the
-  plant being stable.
-- `Pdot` is recorded, not implied. A constant `P` records the zero matrix,
-  so a declared `theta_dot` box cannot look as though it entered.
-
-## Mutation gate
-
-A green suite proves the tests ran. It does not prove they are load
-bearing. `tools/mutation_check.py` applies, one at a time, the exact change
-each law forbids, and requires the suite to go red:
-
-```bash
+```sh
+uv run --python 3.12 --dev pytest -q
+uv run --python 3.13 --dev pytest -q
+uv run --python 3.13 python examples/quickstart.py
+uv run --python 3.13 python examples/cross_reference.py
 uv run --python 3.13 --dev python tools/mutation_check.py
-uv run --python 3.13 --dev python tools/mutation_check.py --list
-uv run --python 3.13 --dev python tools/mutation_check.py --working-tree
+uv run --python 3.13 python tools/property_sweep.py --draws 4000
+uv run --python 3.13 python tools/resolution_sensitivity.py --draws 600
+uv run --python 3.13 python tools/differential_twins.py --cases 4000
+uv run --python 3.13 --dev python -m coverage run -m pytest -q
+uv run --python 3.13 --dev python -m coverage report
 ```
 
-Exit status is 0 only when every mutation is caught. Each mutation runs in
-a throwaway copy of the tree; the script never writes inside the
-repository, and it refuses to report anything unless the copy's baseline is
-green, because a red baseline makes every result noise.
+The Rust twin has independent tests:
 
-The list covers the code laws, the pins and the documents. `docs/GATE.md`
-went stale at "three discrete identities" because no test read it, so
-mutations 17 to 21 hand-edit a pin, restore the stale count, and rename,
-reorder and mis-contract a registry table. Mutation 60 does the same for
-the runtime status table.
+```sh
+cd guests/discrete-morphisms-v1
+cargo test --locked
+cargo run --locked
+```
 
-A mutation naming a file the tree under test does not carry is reported as
-stale, not raised. The first run of mutations 51 to 60 crashed the whole
-harness on a `FileNotFoundError` for a module that only existed in the
-working tree, which ended the run before the remaining mutations were
-tried -- an instrument that stops measuring on the first surprise reports
-nothing about the rest.
+Installed-package consumers and their commands are documented in
+[consumer/README.md](../consumer/README.md).
 
-Two rules when a mutation escapes:
+## Mutation and coverage checks
 
-- Do not delete the mutation. An escaped mutation is an unpinned law;
-  write the test that catches it. Two escapes were found this way. One
-  test claimed to pin the guest's `i64` range check but its input
-  overflowed in an inner helper whose own guard fired first. Another
-  claimed to pin the statement registry but only asked whether an id
-  appeared somewhere in the file, so a renamed table row slipped past.
-- A mutation that no longer applies is reported as stale and counts as an
-  escape. Update the mutation to match the code; do not drop it.
-- A mutation that breaks collection is reported as `UNUSABLE`, not as an
-  escape. Deleting the body of a block leaves an `IndentationError`, pytest
-  then emits no `FAILED` lines, and "no test noticed" would read exactly
-  like "nothing was pinned" when in fact nothing was measured. Rewrite the
-  mutation so the tree stays valid -- negate a condition rather than delete
-  a block.
+`tools/mutation_check.py` applies one prohibited change at a time in a throwaway
+copy, requires a passing baseline, and succeeds only when every mutation is
+caught. `--list` displays the mutations; `--working-tree` tests tracked local
+changes. Stale mutations count as escapes. Collection-breaking mutations are
+reported as `UNUSABLE` rather than as measured escapes. The tool clears bytecode
+caches to avoid reusing a previous mutation's compiled code.
 
-Mutations that delete the same text leave the file at an identical size,
-so `__pycache__` is purged and `PYTHONDONTWRITEBYTECODE` is set on every
-run. Without that, CPython's `(mtime, size)` cache key can match across two
-mutations written in the same mtime tick and the run silently tests the
-previous mutation's code, which reports an escaped law as caught.
+Coverage uses the floor in `pyproject.toml`. Preserve refusal-path tests and the
+existing floor rather than deleting defensive guards to improve a percentage.
+The remaining defensive paths include positive-certificate consistency checks,
+post-rank-check solve exceptions, guest internal consistency and the benchmark's
+unexpected acceptance of a non-square plant.
 
-## Coverage, and what the last percent is
+## Resolution study
 
-Branch coverage runs in CI with a floor in `pyproject.toml`. It is a
-ratchet: raise it when coverage rises, never lower it so a change fits.
+`tools/resolution_sensitivity.py` compares float64 classification against exact
+rational construction and `LDL^T` definiteness for the declared populations. It
+sweeps factors 1, 2, 4, 8 and 16; the retained report is
+[results/resolution_sensitivity.md](../results/resolution_sensitivity.md). CI runs
+a smaller sweep. The runtime uses factor 1.0, with conservative refusal near
+numerical boundaries. These measurements are scoped to their declared
+population, dimensions and environment; they are not a universal sufficiency
+proof.
 
-It was added because the shape of the misses was damning. At 90% nearly
-every uncovered line in the package was a `raise` -- the refusal paths,
-which are the product, were its least exercised code. Writing
-`tests/test_refusals.py` took it to 98.88%, and `test_runtime_status.py`,
-`test_parameter_box.py` and `test_relative_tolerances.py` to 99.20%.
+## Result regeneration
 
-Two of the listed gaps closed with this pass. `_parameter_rate`'s
-"theta_dot does not match the certificate" is still unreachable through
-`evaluate` -- `P(theta)` is formed before the rate is, so the certificate
-refuses a mismatched length first -- but the guard is now called directly,
-because a guard nothing exercises is a guard nothing protects.
-
-What remains is defensive code that cannot fire, and is listed here so the
-gap is accounted for rather than mysterious:
-
-- `runtime.py` "P is not positive definite" and "V is negative". Every
-  certificate validates P at construction or at each evaluation, so
-  `min_P` is strictly positive whenever a sample exists, and `x^T P x` is
-  then never negative. `test_every_evaluated_P_is_positive_definite_by_construction`
-  pins the invariant that makes them unreachable.
-- `charts.py` the two `LinAlgError` handlers. The rank test at construction
-  refuses anything `np.linalg.solve` would reject.
-- `discrete_guest.py` "held and defect==0 must agree", an internal
-  consistency assertion between two values computed from the same triples.
-- `benchmarks.py` "unexpected: non-square J was accepted as A", which fires
-  only if the law it records has already been broken.
-
-Keeping these is deliberate: they are cheap insurance against a future
-path that skips a validation. Deleting them to reach 100% would trade a
-guard for a number.
-
-## The one constant that is not derived
-
-`DECREASE_RESOLUTION_FACTOR` decides whether a result can certify, so it
-gets more than a comment. `tools/resolution_sensitivity.py` prices it
-against exact arithmetic: for float `A` and `P` every entry of
-`A^T P + P A` is a finite sum of products of binary fractions, so `M` has
-an exact rational value, and rational `LDL^T` decides its definiteness with
-no tolerance anywhere. The tool sweeps factors 1, 2, 4, 8 and 16 over two
-populations and counts the two errors that matter -- certifying a decrease
-exact arithmetic denies, and refusing one it confirms. The pin is
-`results/resolution_sensitivity.md` and CI runs a smaller sweep.
-
-The measurement is what retired the factor to 1.0. It also says plainly
-what remains: at the boundary the floor still refuses about half of the
-decreases that are real. That is over-conservatism, the safe direction, and
-the general remedy is a two-tier evaluator -- float64 first, a stronger
-arithmetic backend for borderline cases. Until that exists the frequency is
-published rather than argued about, and no special case is carved out for
-any particular matrix.
-
-## Recursive benchmark rule
-
-1. Read a published sibling matrix or result number.
-2. Copy it into a declared case in `lyapunov.benchmarks`.
-3. Run `examples/cross_reference.py`.
-4. Commit the JSON and markdown that the run wrote.
-5. Do not hand-edit those numbers.
-
-JSPT observation Jacobians that are not square plants must remain
-refusals. Do not widen A to accept a 1x3 beam Jacobian so a row turns
-green.
+Add declared benchmark matrices to `lyapunov.benchmarks`, run
+`examples/cross_reference.py`, and retain the JSON and Markdown produced by the
+runner. Never hand-edit those numerical values. Non-square JSPT observation
+Jacobians remain explicit refusals rather than being widened into square plants.

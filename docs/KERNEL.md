@@ -83,7 +83,7 @@ in multiples of the resolution and the consumer interprets it.
 
 | law | module | consumers |
 | --- | --- | --- |
-| `A` is an input | `plants.py` | examples, later FSRT observer |
+| `A` is an input | `plants.py` | examples |
 | `A^T P + P A + Pdot < 0` | `equation.py`, `runtime.py` | checks, examples |
 | a decrease under the float64 floor is refused | `equation.py`, `runtime.py`, `checks.py` | monitor hosts |
 | statuses are `runtime-status-v1`, host statuses are not ours | `statuses.py` | monitor hosts |

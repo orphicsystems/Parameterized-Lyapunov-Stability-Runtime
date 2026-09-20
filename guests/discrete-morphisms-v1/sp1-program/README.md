@@ -25,7 +25,5 @@ This program commits `(kind, held, a, b)`. That is **not** the public
 commit the guest law requires, which is `statement_id`, `held`,
 `statement_digest`. Because `statement_digest` is not committed, a
 receipt from this program is not bound to any particular statement, so
-nothing here may set `verified_by_bound_host`. Closing that gap means
-changing the committed public values and re-deriving the verifying key,
-which needs `cargo prove`; see the "Known gap" section of `HANDOFF.md`.
-Do not wire a new statement kind before then.
+nothing here may set `verified_by_bound_host`. See the current
+[proof binding status](../../../docs/DISCRETE-GUEST-v1.md#proof-binding-status).

@@ -141,7 +141,7 @@ system. See [the artifact contract](docs/MODEL-ARTIFACT-v1.md) and
 [the artifact consumer](consumer/model_artifact_monitor.py), which writes a
 companion record tied to the input digest and keeps numerical refusals distinct
 from failed inequalities. This adds an input surface during the v0.1 release
-candidate; `kernel_api` remains `changing` pending a consumer cycle.
+candidate; `kernel_api` remains `changing`.
 
 ## Binding a result from another repository
 
@@ -167,6 +167,9 @@ A vertex check of a common quadratic is a sufficient LPV test. It is
 conservative. See [docs/SCOPE.md](docs/SCOPE.md),
 [docs/METHODS.md](docs/METHODS.md), and
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+Consumer compatibility: [docs/CONSUMER-CONTRACT.md](docs/CONSUMER-CONTRACT.md).
+Contributor requirements: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

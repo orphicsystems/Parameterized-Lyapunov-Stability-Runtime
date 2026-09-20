@@ -78,22 +78,16 @@ the host oracle and never reach the public tuple. `public_commit()` is the
 only sanctioned shape, and `tests/test_registry_coherence.py` holds every
 statement to it.
 
-## How to attach a zkVM later
+## Proof binding status
 
-1. Compile `guests/discrete-morphisms-v1` as a RISC-V guest.
-2. Commit `statement_id`, `held` and `statement_digest` as the public
-   values — the same three fields as `public_commit()`, and nothing else.
-   Do not commit inputs, an inputs digest, or outputs.
-3. Host callback verifies the receipt against `statement_digest`. Because
-   the digest is committed by the guest, the receipt is then bound to the
-   statement it came from.
-4. Scope string remains `computational-integrity-only`.
+A bound proof receipt requires a guest that commits `statement_id`, `held` and
+`statement_digest`, and a host that verifies the receipt against that digest.
+The scope remains `computational-integrity-only`.
 
-The SP1 program in `sp1-program/` does not do step 2 yet: it commits
-`(kind, held, a, b)`. That gap is recorded in `HANDOFF.md` and is why
-`proof_status` stays `NOT_CHECKED` regardless of what that program emits.
-Until that callback exists, running the Python twin or the Rust CLI is
-evaluation, not a proof.
+The supplied SP1 program instead commits `(kind, held, a, b)`. Its receipt is
+therefore not bound to the required statement digest, and `proof_status` remains
+`NOT_CHECKED` regardless of what that program emits. Running the Python twin or
+the Rust CLI is evaluation, not a proof.
 
 ## Run
 

@@ -111,7 +111,7 @@ a disposition in anybody's world.
   `developable-defect-v1` holding is not an opening-fit acceptance.
 - `proof_status` is `NOT_CHECKED` until a bound host verifies a receipt
   against a guest that commits `statement_digest`. No program in this
-  repository does that yet; see the known gap in `HANDOFF.md`.
+  repository does that; see [proof binding status](DISCRETE-GUEST-v1.md#proof-binding-status).
 
 A consumer may move a criterion it has already declared. It may not create
 a criterion from one of these files.

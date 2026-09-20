@@ -614,7 +614,7 @@ def test_a_tighter_tolerance_is_still_allowed():
 
 
 def test_the_sp1_host_does_not_mint_the_flag_every_document_forbids():
-    # HANDOFF.md, sp1-program/README.md and the guest source all say nothing
+    # The public guest docs and source all say nothing
     # here may set verified_by_bound_host until the guest commits
     # statement_digest. The host is the one thing that could, so read it.
     host = (
