@@ -1,5 +1,9 @@
 # Parameterized Lyapunov Stability Runtime
 
+Part of **Notation Systems' computational instrumentation and evidence infrastructure** for industrial and cyber-physical systems.
+
+[Stack map](https://github.com/giasonpooni/Computational-Instrumentation-Workbench/blob/main/docs/STACK.md) · [Component role and interfaces](docs/STACK_ROLE.md)
+
 A computational runtime for evaluating quadratic Lyapunov certificates
 on declared linear plants, including affine-parameter (LPV) plants, with
 explicit limits on what a certificate is and is not.
