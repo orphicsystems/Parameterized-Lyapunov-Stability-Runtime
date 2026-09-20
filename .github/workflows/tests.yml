@@ -41,11 +41,14 @@ jobs:
       # The freeze test. An independent consumer written against the
       # INSTALLED wheel and nothing private. If the public interface moves,
       # this stops working, and that is the signal.
+      # Addressed by directory, not by .consumer-venv/bin/python: uv puts the
+      # interpreter in Scripts/ on Windows, so the bin/ path fails on half
+      # the matrix. uv resolves the venv directory on every platform.
       - name: Independent consumer against the built wheel
         run: |
           uv venv --python ${{ matrix.python }} .consumer-venv
-          uv pip install --python .consumer-venv/bin/python dist/*.whl
-          .consumer-venv/bin/python consumer/shadow_monitor.py
+          uv pip install --python .consumer-venv dist/*.whl
+          uv run --no-project --python .consumer-venv python consumer/shadow_monitor.py
         shell: bash
       - name: Run default suite
         run: uv run --python ${{ matrix.python }} --dev pytest -q

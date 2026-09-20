@@ -63,7 +63,7 @@ In development. `results/cross_reference.json` records
 `confirmed_out_of_development: false`. Do not treat a green pytest
   or a written results file as a release.
 
-Current instrument state: 353 Python tests, 16 Rust tests, 86/86
+Current instrument state: 357 Python tests, 16 Rust tests, 86/86
 mutations caught, 9 metamorphic properties clean, 99.20% branch coverage,
 the resolution bound priced against exact rational arithmetic, and an
 independent consumer (`consumer/shadow_monitor.py`) running against the

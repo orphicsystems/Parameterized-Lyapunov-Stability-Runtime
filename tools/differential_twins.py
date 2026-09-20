@@ -245,10 +245,21 @@ def main() -> int:
     parser.add_argument("--show", type=int, default=12, help="divergences to print")
     args = parser.parse_args()
 
-    build_result = subprocess.run(
-        ["cargo", "build", "--locked", "--offline", "--quiet", "--bin", "differential"],
-        cwd=CRATE, capture_output=True, text=True,
-    )
+    try:
+        build_result = subprocess.run(
+            ["cargo", "build", "--locked", "--offline", "--quiet", "--bin", "differential"],
+            cwd=CRATE, capture_output=True, text=True,
+        )
+    except FileNotFoundError:
+        # The harness compares two implementations. Without cargo there is
+        # only one, and a stack trace is a poor way to say so.
+        print(
+            "cargo is not on PATH, so the Rust twin cannot be built and there "
+            "is nothing to compare against.\n"
+            "This harness needs cargo but not cargo-prove; the crate has no "
+            "dependencies and builds offline."
+        )
+        return 2
     if build_result.returncode != 0:
         print(build_result.stderr.strip() or "cargo build failed")
         return 2

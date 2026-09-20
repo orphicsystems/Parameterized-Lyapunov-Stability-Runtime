@@ -98,6 +98,15 @@ def environment() -> dict:
 FACTORS = (1.0, 2.0, 4.0, 8.0, 16.0)
 DIMENSIONS = (2, 3, 4, 6, 8)
 
+#: A study that measured almost nothing must not report "no false
+#: certification". The property sweep refuses a vacuous property and the
+#: differential harness refuses an unreached refusal kind; this is the same
+#: guard for the same reason. A boundary population that is entirely on one
+#: side of zero is not a boundary, and a factor that never refused anything
+#: was never exercised.
+MINIMUM_DRAWS = 50
+MINIMUM_EACH_SIDE = 10
+
 
 # --- exact ground truth ---------------------------------------------------
 
@@ -254,6 +263,42 @@ def run(draws: int, seed: int) -> dict:
     return {"rows": rows}
 
 
+def vacuity_complaints(result: dict) -> list[str]:
+    """Reasons this study measured too little to report anything.
+
+    Returned rather than raised, so the caller can print the table it did
+    manage and then fail on the reason.
+    """
+    complaints: list[str] = []
+    for population in ("boundary", "ordinary"):
+        rows = [r for r in result["rows"] if r["population"] == population]
+        if not rows:
+            complaints.append(f"the {population} population produced no rows at all")
+            continue
+        drawn = rows[0]["draws"]
+        negative = rows[0]["truly_negative"]
+        if drawn < MINIMUM_DRAWS:
+            complaints.append(
+                f"only {drawn} {population} draws survived; {MINIMUM_DRAWS} is the "
+                "least that says anything"
+            )
+        if population == "boundary":
+            # A boundary population entirely on one side of zero is not a
+            # boundary, and the factor decides nothing on it.
+            if negative < MINIMUM_EACH_SIDE or drawn - negative < MINIMUM_EACH_SIDE:
+                complaints.append(
+                    f"the boundary population straddles nothing: {negative} truly "
+                    f"negative and {drawn - negative} not, of {drawn}"
+                )
+            exercised = any(r["over_refuse"] > 0 for r in rows)
+            if not exercised:
+                complaints.append(
+                    "no factor refused a single real decrease on the boundary "
+                    "population, so none of them was exercised"
+                )
+    return complaints
+
+
 def render(result: dict) -> str:
     env = result.get("environment", {})
     pop = result.get("dimensions", [])
@@ -302,6 +347,13 @@ def main() -> int:
     result["environment"] = environment()
     result["dimensions"] = list(DIMENSIONS)
     print(render(result))
+
+    complaints = vacuity_complaints(result)
+    if complaints:
+        print("\nthis study measured too little to report on:")
+        for complaint in complaints:
+            print(f"  {complaint}")
+        return 1
 
     shipped = [r for r in result["rows"] if r["factor"] == DECREASE_RESOLUTION_FACTOR]
     failures = [r for r in result["rows"] if r["false_certify"] > 0]

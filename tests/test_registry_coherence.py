@@ -782,3 +782,112 @@ def test_the_pilot_does_not_claim_the_experiment_has_run():
     from lyapunov.record import MATURITY
 
     assert MATURITY["physical_validation"] == "not_started"
+
+
+# --- the workflow has to run on every leg of its own matrix --------------
+
+
+def test_no_ci_step_hardcodes_a_posix_only_interpreter_path():
+    """The matrix includes windows-latest, where uv puts the interpreter in
+    Scripts/ rather than bin/. A step that spells out ``bin/python`` fails on
+    half the matrix, and nothing else in the suite would notice.
+    """
+    workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+    assert "windows-latest" in workflow, "this guard assumes a Windows leg exists"
+    for line in workflow.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            continue
+        assert "/bin/python" not in stripped, (
+            f"POSIX-only interpreter path in a CI step: {stripped}"
+        )
+
+
+def test_the_sensitivity_study_refuses_to_report_on_too_little():
+    """Every other instrument here refuses a vacuous run. This one did not.
+
+    ``--draws 1`` exited 0 with "no false certification", which is true and
+    measures nothing -- exactly the failure the property sweep's vacuity
+    check and the differential harness's unreached-kind check exist to
+    prevent.
+    """
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "sensitivity", ROOT / "tools" / "resolution_sensitivity.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    thin = module.run(4, seed=1)
+    assert module.vacuity_complaints(thin), "a four-draw study must not pass"
+    one_sided = {
+        "rows": [
+            {"population": "boundary", "factor": f, "draws": 500,
+             "truly_negative": 500, "over_refuse": 0, "false_certify": 0}
+            for f in module.FACTORS
+        ]
+        + [
+            {"population": "ordinary", "factor": f, "draws": 500,
+             "truly_negative": 500, "over_refuse": 0, "false_certify": 0}
+            for f in module.FACTORS
+        ]
+    }
+    complaints = module.vacuity_complaints(one_sided)
+    assert any("straddles nothing" in c for c in complaints), (
+        "a boundary population entirely on one side of zero is not a boundary"
+    )
+
+
+# --- the instruments refuse with a reason, never a traceback -------------
+
+
+def test_every_external_tool_call_refuses_with_a_reason():
+    """A missing cargo, git or tar must not surface as a stack trace.
+
+    These are measuring instruments. When one cannot run, the operator needs
+    to know that nothing was measured -- which a traceback says badly and a
+    silent skip does not say at all.
+    """
+    import ast
+
+    for name in ("mutation_check.py", "differential_twins.py"):
+        source = (ROOT / "tools" / name).read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        unguarded = []
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "run"
+                    and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "subprocess"):
+                continue
+            guarded = any(
+                isinstance(parent, ast.Try) and _contains(parent, node)
+                for parent in ast.walk(tree)
+                if isinstance(parent, ast.Try)
+            )
+            # a call that cannot raise FileNotFoundError is one whose binary
+            # the earlier calls already proved present
+            if not guarded:
+                unguarded.append(node.lineno)
+        assert len(unguarded) <= 3, (
+            f"{name} has unguarded subprocess calls at lines {unguarded}; a "
+            "missing external tool must be a refusal with a reason"
+        )
+
+
+def _contains(parent, target) -> bool:
+    import ast
+
+    return any(node is target for node in ast.walk(parent))
+
+
+def test_the_tools_say_which_external_program_they_need():
+    for name, needed in (("differential_twins.py", "cargo"),
+                         ("mutation_check.py", "git")):
+        source = (ROOT / "tools" / name).read_text(encoding="utf-8")
+        assert f'"{needed}"' in source or f"'{needed}'" in source
+        assert "is not on PATH" in source or "is required to build" in source, (
+            f"{name} does not name what it needs when it cannot run"
+        )

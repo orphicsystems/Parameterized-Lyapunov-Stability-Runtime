@@ -695,10 +695,21 @@ def _warn_about_untracked(working_tree: bool) -> None:
     """
     if not working_tree:
         return
-    listed = subprocess.run(
-        ["git", "ls-files", "--others", "--exclude-standard", "src", "tests", "tools"],
-        cwd=ROOT, capture_output=True, text=True, check=True,
-    ).stdout.split()
+    try:
+        listed = subprocess.run(
+            ["git", "ls-files", "--others", "--exclude-standard", "src", "tests", "tools"],
+            cwd=ROOT, capture_output=True, text=True, check=True,
+        ).stdout.split()
+    except (FileNotFoundError, subprocess.CalledProcessError) as exc:
+        # Say it rather than skip it. This guard exists because an untracked
+        # file silently turns every law it pins into an "unpinned law", and a
+        # guard that quietly stops running is worse than one that was never
+        # written.
+        raise SystemExit(
+            f"cannot list untracked files ({exc}), so --working-tree cannot "
+            "confirm the sandbox will contain everything the suite needs. "
+            "Run without --working-tree to measure HEAD instead."
+        ) from exc
     relevant = [name for name in listed if name.endswith(".py")]
     if relevant:
         raise SystemExit(
@@ -709,13 +720,24 @@ def _warn_about_untracked(working_tree: bool) -> None:
         )
 
 
+def _need(tool: str, exc: BaseException) -> SystemExit:
+    """A missing external tool is a refusal with a reason, not a traceback."""
+    return SystemExit(
+        f"{tool} is required to build the sandbox this gate measures in, and "
+        f"it is not available ({exc}). Nothing was measured."
+    )
+
+
 def _populate(target: Path, working_tree: bool) -> None:
     """Copy the tree into ``target`` without touching the repository."""
     if working_tree:
-        listing = subprocess.run(
-            ["git", "ls-files", "-z"],
-            cwd=ROOT, capture_output=True, check=True, text=True,
-        ).stdout
+        try:
+            listing = subprocess.run(
+                ["git", "ls-files", "-z"],
+                cwd=ROOT, capture_output=True, check=True, text=True,
+            ).stdout
+        except (FileNotFoundError, subprocess.CalledProcessError) as exc:
+            raise _need("git", exc) from exc
         for name in filter(None, listing.split("\0")):
             source = ROOT / name
             if not source.is_file():
@@ -724,11 +746,17 @@ def _populate(target: Path, working_tree: bool) -> None:
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, destination)
         return
-    archive = subprocess.run(
-        ["git", "archive", "HEAD"],
-        cwd=ROOT, capture_output=True, check=True,
-    ).stdout
-    subprocess.run(["tar", "-x", "-C", str(target)], input=archive, check=True)
+    try:
+        archive = subprocess.run(
+            ["git", "archive", "HEAD"],
+            cwd=ROOT, capture_output=True, check=True,
+        ).stdout
+    except (FileNotFoundError, subprocess.CalledProcessError) as exc:
+        raise _need("git", exc) from exc
+    try:
+        subprocess.run(["tar", "-x", "-C", str(target)], input=archive, check=True)
+    except (FileNotFoundError, subprocess.CalledProcessError) as exc:
+        raise _need("tar", exc) from exc
 
 
 def _purge_bytecode(sandbox: Path) -> None:
