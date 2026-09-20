@@ -891,3 +891,59 @@ def test_the_tools_say_which_external_program_they_need():
         assert "is not on PATH" in source or "is required to build" in source, (
             f"{name} does not name what it needs when it cannot run"
         )
+
+
+def test_the_documented_factor_table_matches_the_record():
+    """The doc's cost table is the study's output, not a remembered version."""
+    record = json.loads(
+        (ROOT / "results" / "resolution_sensitivity.json").read_text(encoding="utf-8")
+    )
+    doc = (ROOT / "docs" / "RUNTIME-STATUS-v1.md").read_text(encoding="utf-8")
+    rows = {(r["population"], r["factor"]): r for r in record["rows"]}
+    for factor in (1.0, 2.0, 4.0, 8.0, 16.0):
+        row = rows[("boundary", factor)]
+        expected = f"| boundary | {factor:g} | 0 | {row['over_refuse_rate'] * 100:.1f}% |"
+        assert expected in doc, (
+            f"the doc does not carry the measured row for factor {factor:g}: "
+            f"expected {expected!r}"
+        )
+
+
+def test_the_study_covers_every_dimension_the_package_accepts():
+    """The declared population must not be narrower than the served one.
+
+    The study stopped at n = 8 while ``verdict`` has no dimension cap and the
+    solve accepts up to MAX_KRONECKER_DIM. The bound is O(n^3), so the high
+    end is precisely where it is stressed and least evidenced.
+    """
+    import importlib.util
+
+    from lyapunov.constitution import MAX_KRONECKER_DIM
+
+    spec = importlib.util.spec_from_file_location(
+        "sensitivity", ROOT / "tools" / "resolution_sensitivity.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert max(module.DIMENSIONS) >= MAX_KRONECKER_DIM, (
+        f"the study reaches n={max(module.DIMENSIONS)} but the solve accepts "
+        f"n={MAX_KRONECKER_DIM}"
+    )
+    record = json.loads(
+        (ROOT / "results" / "resolution_sensitivity.json").read_text(encoding="utf-8")
+    )
+    assert max(record["dimensions"]) >= MAX_KRONECKER_DIM
+    doc = (ROOT / "docs" / "RUNTIME-STATUS-v1.md").read_text(encoding="utf-8")
+    assert str(MAX_KRONECKER_DIM) in doc
+
+
+def test_line_endings_are_normalised_so_the_gate_does_not_rely_on_an_accident():
+    """30 of the 86 mutation patterns contain an explicit newline.
+
+    On a CRLF checkout they match only because ``read_text`` performs
+    universal-newline translation. Verified safe on a simulated CRLF tree,
+    but a gate that works by accident of a library default is one refactor
+    away from reporting every law unpinned.
+    """
+    attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8")
+    assert "text=auto eol=lf" in attributes

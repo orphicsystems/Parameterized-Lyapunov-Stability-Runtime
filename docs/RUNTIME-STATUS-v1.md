@@ -143,15 +143,17 @@ dominant, in order to cover uncertainty in the *eigensolver* term, which at
 truth is exact: for float `A` and `P`, every entry of `A^T P + P A` is a
 finite sum of products of binary fractions, so `M` has an exact rational
 value, and rational `LDL^T` decides its definiteness with no tolerance
-anywhere. 2000 draws per population, `n` in {2, 3, 4, 6, 8}:
+anywhere. 2000 draws per population, `n` in {2, 3, 4, 6, 8, 12, 16, 24} --
+up to `MAX_KRONECKER_DIM`, the largest plant the solve accepts, because
+the bound is `O(n^3)` and the high end is where it is stressed:
 
 | population | factor | false certification | over-refusal of real decreases |
 | --- | --- | --- | --- |
-| boundary | 1 | 0 | 53.4% |
-| boundary | 2 | 0 | 61.4% |
-| boundary | 4 | 0 | 73.1% |
-| boundary | 8 | 0 | 81.5% |
-| boundary | 16 | 0 | 90.7% |
+| boundary | 1 | 0 | 57.0% |
+| boundary | 2 | 0 | 65.8% |
+| boundary | 4 | 0 | 74.3% |
+| boundary | 8 | 0 | 83.2% |
+| boundary | 16 | 0 | 93.4% |
 | ordinary | any | 0 | 0.0% |
 
 "boundary" is drawn so `|max eig(M)|` lands within a few multiples of the

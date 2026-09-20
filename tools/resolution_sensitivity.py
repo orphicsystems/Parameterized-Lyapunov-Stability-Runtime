@@ -96,7 +96,11 @@ def environment() -> dict:
     }
 
 FACTORS = (1.0, 2.0, 4.0, 8.0, 16.0)
-DIMENSIONS = (2, 3, 4, 6, 8)
+# Up to MAX_KRONECKER_DIM, the largest plant the solve accepts. The earlier
+# range stopped at 8 while ``verdict`` has no dimension cap at all, so the
+# study declared a population narrower than the one the package serves --
+# and the bound is O(n^3), so the high end is exactly where it is stressed.
+DIMENSIONS = (2, 3, 4, 6, 8, 12, 16, 24)
 
 #: A study that measured almost nothing must not report "no false
 #: certification". The property sweep refuses a vacuous property and the

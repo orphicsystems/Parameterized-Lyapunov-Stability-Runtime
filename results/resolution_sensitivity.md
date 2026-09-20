@@ -1,6 +1,6 @@
 # Resolution factor sensitivity
 
-Dimensions: 2, 3, 4, 6, 8. NumPy 2.5.3, Python 3.13.12, x86_64, linear algebra: {'blas': 'scipy-openblas 0.3.34.106.0', 'lapack': 'scipy-openblas 0.3.34.106.0'}.
+Dimensions: 2, 3, 4, 6, 8, 12, 16, 24. NumPy 2.5.3, Python 3.13.12, x86_64, linear algebra: {'blas': 'scipy-openblas 0.3.34.106.0', 'lapack': 'scipy-openblas 0.3.34.106.0'}.
 
 `p(n) = n**2` is a conservative model of the LAPACK symmetric
 eigensolver's backward error, not a theorem. The supported claim is
@@ -16,13 +16,13 @@ bound at factor 1.
 
 | population | factor | draws | truly ND | false certify | over-refuse | rate | tightest certified |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| boundary | 1 | 2000 | 1000 | 0 | 520 | 0.520 | 1.01x |
-| boundary | 2 | 2000 | 1000 | 0 | 612 | 0.612 | 2.04x |
-| boundary | 4 | 2000 | 1000 | 0 | 711 | 0.711 | 4.04x |
-| boundary | 8 | 2000 | 1000 | 0 | 813 | 0.813 | 8.09x |
-| boundary | 16 | 2000 | 1000 | 0 | 897 | 0.897 | 16x |
-| ordinary | 1 | 2000 | 2000 | 0 | 0 | 0.000 | 2.19e+10x |
-| ordinary | 2 | 2000 | 2000 | 0 | 0 | 0.000 | 2.19e+10x |
-| ordinary | 4 | 2000 | 2000 | 0 | 0 | 0.000 | 2.19e+10x |
-| ordinary | 8 | 2000 | 2000 | 0 | 0 | 0.000 | 2.19e+10x |
-| ordinary | 16 | 2000 | 2000 | 0 | 0 | 0.000 | 2.19e+10x |
+| boundary | 1 | 2000 | 974 | 0 | 555 | 0.570 | 1.02x |
+| boundary | 2 | 2000 | 974 | 0 | 641 | 0.658 | 2.02x |
+| boundary | 4 | 2000 | 974 | 0 | 724 | 0.743 | 4.01x |
+| boundary | 8 | 2000 | 974 | 0 | 810 | 0.832 | 8.07x |
+| boundary | 16 | 2000 | 974 | 0 | 910 | 0.934 | 16x |
+| ordinary | 1 | 2000 | 2000 | 0 | 0 | 0.000 | 4.29e+08x |
+| ordinary | 2 | 2000 | 2000 | 0 | 0 | 0.000 | 4.29e+08x |
+| ordinary | 4 | 2000 | 2000 | 0 | 0 | 0.000 | 4.29e+08x |
+| ordinary | 8 | 2000 | 2000 | 0 | 0 | 0.000 | 4.29e+08x |
+| ordinary | 16 | 2000 | 2000 | 0 | 0 | 0.000 | 4.29e+08x |

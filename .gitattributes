@@ -1,0 +1,9 @@
+# Normalise line endings on checkout. Without this, a Windows clone with
+# core.autocrlf delivers CRLF, and 30 of the 86 patterns in
+# tools/mutation_check.py only still match because Python read_text()
+# performs universal-newline translation. Verified safe on a simulated CRLF
+# tree, but a gate that works by accident of a library default is one
+# refactor away from silently reporting every law unpinned.
+* text=auto eol=lf
+*.svg text eol=lf
+*.png binary

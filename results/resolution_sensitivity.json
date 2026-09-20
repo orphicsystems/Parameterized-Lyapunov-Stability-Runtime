@@ -11,7 +11,10 @@
     3,
     4,
     6,
-    8
+    8,
+    12,
+    16,
+    24
   ],
   "shipped_factor": 1.0,
   "ground_truth": "exact rational LDL^T on A^T P + P A",
@@ -35,51 +38,51 @@
       "population": "boundary",
       "factor": 1.0,
       "draws": 2000,
-      "truly_negative": 1000,
+      "truly_negative": 974,
       "false_certify": 0,
-      "over_refuse": 520,
-      "over_refuse_rate": 0.52,
-      "tightest_certified_ratio": 1.0052
+      "over_refuse": 555,
+      "over_refuse_rate": 0.5698151950718686,
+      "tightest_certified_ratio": 1.0164
     },
     {
       "population": "boundary",
       "factor": 2.0,
       "draws": 2000,
-      "truly_negative": 1000,
+      "truly_negative": 974,
       "false_certify": 0,
-      "over_refuse": 612,
-      "over_refuse_rate": 0.612,
-      "tightest_certified_ratio": 2.0361
+      "over_refuse": 641,
+      "over_refuse_rate": 0.6581108829568788,
+      "tightest_certified_ratio": 2.0165
     },
     {
       "population": "boundary",
       "factor": 4.0,
       "draws": 2000,
-      "truly_negative": 1000,
+      "truly_negative": 974,
       "false_certify": 0,
-      "over_refuse": 711,
-      "over_refuse_rate": 0.711,
-      "tightest_certified_ratio": 4.0373
+      "over_refuse": 724,
+      "over_refuse_rate": 0.7433264887063655,
+      "tightest_certified_ratio": 4.0119
     },
     {
       "population": "boundary",
       "factor": 8.0,
       "draws": 2000,
-      "truly_negative": 1000,
+      "truly_negative": 974,
       "false_certify": 0,
-      "over_refuse": 813,
-      "over_refuse_rate": 0.813,
-      "tightest_certified_ratio": 8.0931
+      "over_refuse": 810,
+      "over_refuse_rate": 0.8316221765913757,
+      "tightest_certified_ratio": 8.0708
     },
     {
       "population": "boundary",
       "factor": 16.0,
       "draws": 2000,
-      "truly_negative": 1000,
+      "truly_negative": 974,
       "false_certify": 0,
-      "over_refuse": 897,
-      "over_refuse_rate": 0.897,
-      "tightest_certified_ratio": 16.0023
+      "over_refuse": 910,
+      "over_refuse_rate": 0.9342915811088296,
+      "tightest_certified_ratio": 16.0118
     },
     {
       "population": "ordinary",
@@ -89,7 +92,7 @@
       "false_certify": 0,
       "over_refuse": 0,
       "over_refuse_rate": 0.0,
-      "tightest_certified_ratio": 21939222947.7283
+      "tightest_certified_ratio": 428928856.8091
     },
     {
       "population": "ordinary",
@@ -99,7 +102,7 @@
       "false_certify": 0,
       "over_refuse": 0,
       "over_refuse_rate": 0.0,
-      "tightest_certified_ratio": 21939222947.7283
+      "tightest_certified_ratio": 428928856.8091
     },
     {
       "population": "ordinary",
@@ -109,7 +112,7 @@
       "false_certify": 0,
       "over_refuse": 0,
       "over_refuse_rate": 0.0,
-      "tightest_certified_ratio": 21939222947.7283
+      "tightest_certified_ratio": 428928856.8091
     },
     {
       "population": "ordinary",
@@ -119,7 +122,7 @@
       "false_certify": 0,
       "over_refuse": 0,
       "over_refuse_rate": 0.0,
-      "tightest_certified_ratio": 21939222947.7283
+      "tightest_certified_ratio": 428928856.8091
     },
     {
       "population": "ordinary",
@@ -129,7 +132,7 @@
       "false_certify": 0,
       "over_refuse": 0,
       "over_refuse_rate": 0.0,
-      "tightest_certified_ratio": 21939222947.7283
+      "tightest_certified_ratio": 428928856.8091
     }
   ],
   "confirmed_out_of_development": false,
@@ -139,5 +142,5 @@
     "physical_validation": "not_started",
     "deployment_authorization": "prohibited"
   },
-  "record_digest": "7ddc00a8ad5ae686a6b4cc088f159f6f1fb637e01eaa78c51ea074fd43ba1b6b"
+  "record_digest": "5b6baba7e49951283120519f3fb0d92e2969495028d122b30745c7a446d84c64"
 }
