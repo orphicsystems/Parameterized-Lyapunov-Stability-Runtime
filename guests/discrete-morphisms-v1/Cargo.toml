@@ -2,7 +2,7 @@
 name = "discrete-morphisms-v1"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "MPL-2.0"
 description = "Exact i64 twins of V-push, discrete Lyapunov decrease, a Jacobi step, and a sampled developable defect. Not an SP1 dependency."
 publish = false
 # src/bin/differential.rs is a second binary, so a bare `cargo run` stopped

@@ -173,4 +173,6 @@ Contributor requirements: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Proposed original-project license: MPL-2.0, pending review. See [LICENSE](LICENSE)
+and [LICENSE-POLICY.md](LICENSE-POLICY.md). Prior MIT grants and attribution
+are preserved in [LICENSE-MIT](LICENSE-MIT).
