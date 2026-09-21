@@ -2,7 +2,7 @@
 
 Part of **Notation Systems' computational instrumentation and evidence infrastructure** for industrial and cyber-physical systems.
 
-[Stack map](https://github.com/giasonpooni/Computational-Instrumentation-Workbench/blob/main/docs/STACK.md) · [Component role and interfaces](docs/STACK_ROLE.md)
+[Diagram atlas](https://github.com/giasonpooni/Computational-Instrumentation-Workbench/blob/main/docs/DIAGRAMS.md) · [Stack map](https://github.com/giasonpooni/Computational-Instrumentation-Workbench/blob/main/docs/STACK.md) · [Component role and interfaces](docs/STACK_ROLE.md)
 
 A computational runtime for evaluating quadratic Lyapunov certificates
 on declared linear plants, including affine-parameter (LPV) plants, with
@@ -29,20 +29,22 @@ The central question is:
 ## Map
 
 ```mermaid
-flowchart LR
-  JSPT["JSPT owns A = J"] --> A["A as numbers"]
-  A --> V["V = x^T P x"]
-  V --> Dec{"decrease holds?"}
-  Dec -->|yes| Sample["certificate sample"]
-  Dec -->|no / not PD| Refuse["refuse · no clip"]
-  Sample --> Chart["chart push by solves"]
-  Chart --> Guest["i64 guest satellite"]
-  Guest --> Host["host callback"]
-  Host --> NC["NOT_CHECKED until bound verify"]
+flowchart TD
+  D["Declared A, P and sample"] --> E{"Domain and numerical evaluation"}
+  E -->|"outside box or arithmetic overflow"| R["Sampleless refusal"]
+  E -->|"sample available"| C{"Classify decrease and limits"}
+  C -->|"resolvable decrease"| H["Inequality and margin fields"]
+  C -->|"resolvable positive sample"| N["NOT_CERTIFIED"]
+  C -->|"unresolved sign"| I["NUMERICAL_INCONCLUSIVE"]
+  C -->|"other explicit limit"| L["Certificate, level or form status"]
 ```
 
-Caption: `A` is an input. Spectrum is a diagnostic. The guest does not
-authorize. Figure: [results/discrete_guest_fixture.svg](results/discrete_guest_fixture.svg).
+The diagram groups the frozen codes detailed below; it is not a new status
+vocabulary. Inconclusive arithmetic and sampleless refusal are distinct from a
+resolvable failure to decrease. `A` is an input and spectrum is diagnostic.
+Chart push uses solves. The optional i64 guest and host callback remain separate
+satellites; proof is `NOT_CHECKED` until bound verification and does not authorize.
+Figure: [results/discrete_guest_fixture.svg](results/discrete_guest_fixture.svg).
 See [docs/FIGURES.md](docs/FIGURES.md).
 
 ## What is in the first slice
