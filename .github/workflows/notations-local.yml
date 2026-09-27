@@ -1,0 +1,52 @@
+name: Notations PLSR qualification without cross-repository secrets
+on:
+  push:
+    branches: [ci/notations-local-qualification]
+    paths: ['.github/workflows/notations-local.yml', 'scripts/qualify_notations_local.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: notations-local-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  installed-plsr:
+    if: github.repository == 'giasonpooni/Parameterized-Lyapunov-Stability-Runtime' && github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: driver
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 19ea6967060166ba09db6cd4563bd87bd6b3d196
+          path: provider
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: giasonpooni/Notations-Design-Terminal
+          ref: 9f60b8333d299afa1631e002bc48cdca7265b9d6
+          path: terminal
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install wheel build tools
+        run: python -m pip install 'setuptools>=77' wheel 'hatchling>=1.27'
+      - name: Run original pinned tests and installed CLI replay
+        run: python -B driver/scripts/qualify_notations_local.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: private-notations-plsr-${{ matrix.os }}
+          path: results/notations-local
+          if-no-files-found: error
+          retention-days: 14
