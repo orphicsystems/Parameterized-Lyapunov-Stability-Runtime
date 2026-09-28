@@ -1,4 +1,26 @@
-# Parameterized Lyapunov Stability Runtime
+# Stability Check
+
+**Evaluate declared Lyapunov certificates and inspect margins, numerical limits and explicit refusals.**
+
+| NET micro-tool | Identity and scope |
+| --- | --- |
+| User-facing name | **Stability Check** |
+| Proposed NET operation | `dynamics.stability` |
+| Implementation repository | `Parameterized-Lyapunov-Stability-Runtime` |
+| Existing provider and import | Parameterized Lyapunov Stability Runtime / PLSR; `lyapunov` |
+| Current boundary | Quadratic certificates on explicit linear and affine-parameter plants |
+
+`dynamics.stability` is the agreed NET-facing operation name, **not a newly
+implemented command or a universal stable/unstable test**. Use the existing
+`lyapunov` interfaces and examples below. A result applies only to its declared
+model, certificate, domain, numerical policy and margin; absence of a certificate
+is not proof of instability.
+
+NET retains session composition and dispatch. This provider retains its
+certificate mathematics and frozen status vocabulary. Evidence, operation
+specifications, execution attempts and verification records remain distinct.
+Repository URLs, package imports, contracts, licences and proof/authorization
+boundaries are unchanged by this documentation update.
 
 Part of **Notation Systems' computational instrumentation and evidence infrastructure** for industrial and cyber-physical systems.
 
@@ -12,7 +34,7 @@ Short name **PLSR**. The reusable library import is `lyapunov`.
 
 This is not a second Jacobian package and not a GPU stack. Linearization
 `A = J_f(x*)` is formed in
-[Jacobian and Sensitivity Propagation Testbed](https://github.com/giasonpooni/Jacobian-Sensitivity-Propagation-Testbed)
+[Sensitivity / Jacobian and Sensitivity Propagation Testbed](https://github.com/giasonpooni/Jacobian-Sensitivity-Propagation-Testbed)
 or supplied by the caller. This repository owns the certificate
 structure `V`.
 
