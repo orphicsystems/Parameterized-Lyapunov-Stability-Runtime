@@ -1,7 +1,7 @@
 # Parameterized Lyapunov Stability Runtime in the instrumentation stack
 
 Notation Systems develops computational instrumentation and evidence infrastructure for industrial and cyber-physical systems.
-This component owns **quadratic lyapunov evaluation**. The [stack map](https://github.com/giasonpooni/Computational-Instrumentation-Workbench/blob/main/docs/STACK.md) locates all public components and distinguishes implemented paths from specifications and scaffolds.
+This component owns **quadratic lyapunov evaluation**. The [stack map](https://github.com/atomtrapping/Notations-Systems-Terminal/blob/main/docs/STACK.md) locates all public components and distinguishes implemented paths from specifications and scaffolds.
 
 ## Current boundary
 
@@ -41,7 +41,7 @@ and numerical overflow can refuse without producing a sample. Host statuses
 that require sensors or a clock remain outside PLSR, and companion records keep
 `may_authorize: false`.
 
-See the [diagram atlas](https://github.com/giasonpooni/Computational-Instrumentation-Workbench/blob/main/docs/DIAGRAMS.md) for the wider system.
+See the [diagram atlas](https://github.com/atomtrapping/Notations-Systems-Terminal/blob/main/docs/DIAGRAMS.md) for the wider system.
 
 ## Interoperability
 

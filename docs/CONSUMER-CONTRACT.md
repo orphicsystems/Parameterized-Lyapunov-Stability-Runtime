@@ -1,6 +1,6 @@
 # Consumer contract
 
-The [Computational-Instrumentation-Workbench](https://github.com/giasonpooni/Computational-Instrumentation-Workbench)
+The [Computational-Instrumentation-Workbench](https://github.com/atomtrapping/Notations-Systems-Terminal)
 consumes this numerical runtime through a commit pin and an installed-source
 manifest check. A source update does not update a pinned consumer; adoption
 requires the consumer to select the revision and validate its own adapter.

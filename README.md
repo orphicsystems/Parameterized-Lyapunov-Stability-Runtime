@@ -38,7 +38,7 @@ As the parent organization, it operates through three divisions:
 
 **Repository role:** **Notations Laboratories**. Stability Check evaluates declared quadratic Lyapunov certificates for explicit linear and affine-parameter plants. It supplies bounded certificate and margin analysis for scientific modelling and simulation. A result applies to the declared model, certificate, domain, numerical policy, and margin; physical qualification still requires appropriate uncertainty treatment, validation, and operating envelopes.
 
-[Notations Engineering Terminal (CIW)](https://github.com/giasonpooni/Notations-Engineering-Terminal) · [Diagram atlas](https://github.com/giasonpooni/Notations-Engineering-Terminal/blob/main/docs/DIAGRAMS.md) · [Stack map](https://github.com/giasonpooni/Notations-Engineering-Terminal/blob/main/docs/STACK.md) · [Component role and interfaces](docs/STACK_ROLE.md)
+[Notations Engineering Terminal (CIW)](https://github.com/atomtrapping/Notations-Systems-Terminal) · [Diagram atlas](https://github.com/atomtrapping/Notations-Systems-Terminal/blob/main/docs/DIAGRAMS.md) · [Stack map](https://github.com/atomtrapping/Notations-Systems-Terminal/blob/main/docs/STACK.md) · [Component role and interfaces](docs/STACK_ROLE.md)
 
 A computational runtime for evaluating quadratic Lyapunov certificates
 on declared linear plants, including affine-parameter (LPV) plants, with
@@ -48,7 +48,7 @@ Short name **PLSR**. The reusable library import is `lyapunov`.
 
 This is not a second Jacobian package and not a GPU stack. Linearization
 `A = J_f(x*)` is formed in
-[Sensitivity / Jacobian and Sensitivity Propagation Testbed](https://github.com/giasonpooni/Jacobian-Sensitivity-Propagation-Testbed)
+[Sensitivity / Jacobian and Sensitivity Propagation Testbed](https://github.com/atomtrapping/Notations-Sensitivity-Testbed)
 or supplied by the caller. This repository owns the certificate
 structure `V`.
 
@@ -143,7 +143,7 @@ Python 3.12 or 3.13 and NumPy are required. [uv](https://docs.astral.sh/uv/)
 is the supported runner; a plain virtual environment also works.
 
 ```bash
-git clone https://github.com/giasonpooni/Parameterized-Lyapunov-Stability-Runtime.git
+git clone https://github.com/atomtrapping/Parameterized-Lyapunov-Stability-Runtime.git
 cd Parameterized-Lyapunov-Stability-Runtime
 uv run --python 3.13 python examples/quickstart.py
 uv run --python 3.13 python examples/cross_reference.py
